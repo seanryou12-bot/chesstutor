@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>체스 도우미</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <section class="board-area">
+      <div class="player" id="top-label"></div>
+      <div class="board-wrap">
+        <div id="board"></div>
+        <svg id="arrow" viewBox="0 0 8 8" aria-hidden="true">
+          <defs>
+            <marker id="head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
+              <path d="M0,0 L3,1.5 L0,3 Z"/>
+            </marker>
+          </defs>
+          <line id="arrow-line" marker-end="url(#head)"/>
+        </svg>
+      </div>
+      <div class="player" id="bottom-label"></div>
+    </section>
+
+    <aside>
+      <h1>체스 도우미</h1>
+
+      <div class="field">
+        <span>내 색깔</span>
+        <div class="colors">
+          <label><input type="radio" name="color" value="w" checked> 백</label>
+          <label><input type="radio" name="color" value="b"> 흑</label>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>추천 레벨 <b id="elo-value"></b> ELO</span>
+        <input type="range" id="elo" min="1200" max="2000" step="100" value="1500">
+      </label>
+
+      <div id="status"></div>
+      <div id="hint" aria-live="polite"></div>
+
+      <h2>기보</h2>
+      <div id="moves"><table><tbody></tbody></table></div>
+
+      <div class="buttons">
+        <button id="undo">한 수 무르기</button>
+        <button id="new">새 게임</button>
+        <button id="save">기보 저장 (PGN)</button>
+        <button id="copy">기보 복사</button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="promotion">
+    <p>승격할 기물을 고르세요</p>
+    <form method="dialog">
+      <button value="q">퀸</button>
+      <button value="r">룩</button>
+      <button value="b">비숍</button>
+      <button value="n">나이트</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

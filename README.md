@@ -2,7 +2,11 @@
 
 내 차례가 되면 Stockfish가 둘 만한 수를 알려주는 프로그램입니다. 상대의 수는 같은 체스판에서 직접 입력합니다.
 
-## 실행
+## 바로 사용하기
+
+https://seanryou12-bot.github.io/chesstutor/
+
+## 내 컴퓨터에서 실행
 
 `start.bat`을 더블클릭하거나, 터미널에서 `node server.js --open`을 실행합니다. (Node.js 필요, 인터넷 연결 불필요)
 

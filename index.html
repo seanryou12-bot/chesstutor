@@ -18,9 +18,18 @@
             <marker id="head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
               <path d="M0,0 L3,1.5 L0,3 Z"/>
             </marker>
+          <marker id="best-head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
+            <path d="M0,0 L3,1.5 L0,3 Z"/>
+          </marker>
           </defs>
-          <line id="arrow-line" marker-end="url(#head)"/>
+          <path id="arrow-line" marker-end="url(#head)"/>
+          <path id="best-line" marker-end="url(#best-head)"/>
         </svg>
+        <button id="result" hidden>
+          <strong id="result-title"></strong>
+          <span id="result-detail"></span>
+          <small>눌러서 닫기</small>
+        </button>
       </div>
       <div class="player" id="bottom-label"></div>
     </section>
@@ -43,9 +52,17 @@
 
       <div id="status"></div>
       <div id="hint" aria-live="polite"></div>
+      <div id="best" aria-live="polite"></div>
 
       <h2>기보</h2>
       <div id="moves"><table><tbody></tbody></table></div>
+
+      <div class="nav">
+        <button id="first" aria-label="처음으로">⏮&#xFE0E;</button>
+        <button id="prev" aria-label="이전 수">◀&#xFE0E;</button>
+        <button id="next" aria-label="다음 수">▶&#xFE0E;</button>
+        <button id="last" aria-label="마지막 수로">⏭&#xFE0E;</button>
+      </div>
 
       <div class="buttons">
         <button id="undo">한 수 무르기</button>

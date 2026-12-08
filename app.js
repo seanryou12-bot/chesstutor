@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js';
+import { Engine } from './engine.js?v=3';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';

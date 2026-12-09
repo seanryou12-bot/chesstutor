@@ -180,7 +180,7 @@ dialog { border: 0; border-radius: 12px; padding: 20px 24px; background: #33312e
 #confirm p { margin: 0; }
 #confirm-title { font-size: 18px; font-weight: 600; }
 #confirm-detail { margin-top: 6px !important; color: #bbb; }
-.confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.confirm-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
 .confirm-buttons button:not(.square) { padding: 8px 18px; }
 .confirm-buttons .primary:not(.square) { background: #2b6fc2; }
 .confirm-buttons .primary:not(.square):hover:not(:disabled) { background: #3a82da; }

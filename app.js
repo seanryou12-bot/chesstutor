@@ -1,10 +1,12 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=3';
+import { Engine } from './engine.js?v=4';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
 // U+FE0E: 기호를 이모지가 아닌 글자 모양으로 표시
 const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const START_COUNT = { q: 1, r: 2, b: 2, n: 2, p: 8 }; // 잡힌 기물을 표시하는 순서이기도 하다
 const NAMES = { k: '킹', q: '퀸', r: '룩', b: '비숍', n: '나이트', p: '폰' };
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +21,7 @@ let myColor = 'w';
 let selected = null; // 선택한 칸
 let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
+let playTimer = null; // 자동 재생 중이면 타이머
 
 // ---------- 기보 ----------
 function replay(target, moves) {
@@ -27,10 +30,32 @@ function replay(target, moves) {
   return target;
 }
 
-function goTo(n) {
+// 직접 이동하면 자동 재생은 멈춘다. 재생 타이머가 부를 때만 keepPlaying으로 유지한다
+function goTo(n, keepPlaying = false) {
+  if (!keepPlaying) stopPlay();
   ply = Math.max(0, Math.min(n, record.length));
   replay(game, record.slice(0, ply));
   refresh();
+}
+
+function stopPlay() {
+  clearInterval(playTimer);
+  playTimer = null;
+}
+
+function togglePlay() {
+  if (playTimer) {
+    stopPlay();
+    render();
+    return;
+  }
+  if (ply === record.length) goTo(0); // 끝에서 누르면 처음부터
+  playTimer = setInterval(() => {
+    goTo(ply + 1, true);
+    if (ply === record.length) stopPlay();
+    render();
+  }, 1000);
+  render();
 }
 
 // ---------- 저장 / 복원 ----------
@@ -157,6 +182,8 @@ function renderMoves() {
   scrollToCurrent();
   $('first').disabled = $('prev').disabled = ply === 0;
   $('next').disabled = $('last').disabled = ply === record.length;
+  $('play').disabled = record.length === 0;
+  $('play').textContent = playTimer ? '정지' : '재생';
   // 지난 국면을 보는 중에는 무르기를 막아 기보가 실수로 지워지지 않게 한다
   $('undo').disabled = ply === 0 || ply !== record.length;
   $('save').disabled = $('copy').disabled = record.length === 0;
@@ -203,6 +230,42 @@ function statusText() {
   return `${who} (${side})${game.inCheck() ? ' - 체크!' : ''}`;
 }
 
+// 각 진영에 그 편이 잡은 기물과 기물 점수 우세를 표시한다
+function renderCaptures() {
+  const count = { w: {}, b: {} };
+  for (const row of game.board()) {
+    for (const piece of row) if (piece) count[piece.color][piece.type] = (count[piece.color][piece.type] ?? 0) + 1;
+  }
+  const points = { w: 0, b: 0 };
+  for (const color of ['w', 'b']) {
+    for (const [type, value] of Object.entries(VALUES)) points[color] += (count[color][type] ?? 0) * value;
+  }
+
+  const show = (id, color, name) => {
+    const victim = color === 'w' ? 'b' : 'w'; // color가 잡은 기물은 상대 색
+    const strip = document.createElement('span');
+    strip.className = 'captured';
+    for (const type of Object.keys(START_COUNT)) {
+      const missing = Math.max(0, START_COUNT[type] - (count[victim][type] ?? 0));
+      for (let i = 0; i < missing; i++) {
+        const piece = document.createElement('span');
+        piece.className = `piece ${victim}`;
+        piece.textContent = GLYPHS[type] + '\uFE0E';
+        strip.append(piece);
+      }
+    }
+    const lead = document.createElement('span');
+    lead.className = 'lead';
+    lead.textContent = points[color] > points[victim] ? `+${points[color] - points[victim]}` : '';
+    const label = document.createElement('span');
+    label.textContent = name;
+    $(id).replaceChildren(label, strip, lead);
+  };
+  const opponent = myColor === 'w' ? 'b' : 'w';
+  show('top-label', opponent, `상대 (${opponent === 'w' ? '백' : '흑'})`);
+  show('bottom-label', myColor, `나 (${myColor === 'w' ? '백' : '흑'})`);
+}
+
 function render() {
   renderBoard();
   renderArrows();
@@ -211,8 +274,7 @@ function render() {
   $('status').textContent = statusText();
   $('elo-value').textContent = $('elo').value;
   document.querySelector(`input[name=color][value=${myColor}]`).checked = true;
-  $('top-label').textContent = `상대 (${myColor === 'w' ? '흑' : '백'})`;
-  $('bottom-label').textContent = `나 (${myColor === 'w' ? '백' : '흑'})`;
+  renderCaptures();
 }
 
 // ---------- 추천 ----------
@@ -392,6 +454,7 @@ $('elo').addEventListener('change', refresh);
 
 $('result').addEventListener('click', () => ($('result').hidden = true));
 
+$('play').addEventListener('click', togglePlay);
 $('first').addEventListener('click', () => goTo(0));
 $('prev').addEventListener('click', () => goTo(ply - 1));
 $('next').addEventListener('click', () => goTo(ply + 1));

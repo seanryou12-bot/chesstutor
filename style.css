@@ -13,7 +13,11 @@ body {
 main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content: center; }
 
 .board-area { --size: min(80vh, 92vw, 640px); width: var(--size); }
-.player { padding: 6px 2px; color: #bbb; }
+.player { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 2px; color: #bbb; }
+.captured { display: flex; flex-wrap: wrap; padding: 0 6px; border-radius: 4px; background: #d9c9a8; font-size: 18px; line-height: 24px; }
+.captured:empty { display: none; }
+.captured .piece { font-family: "Segoe UI Symbol", "Noto Sans Symbols2", "DejaVu Sans", sans-serif; }
+.lead { color: #eee; font-weight: 600; }
 .board-wrap { position: relative; width: var(--size); height: var(--size); }
 
 #board {
@@ -118,7 +122,7 @@ table { width: 100%; border-collapse: collapse; }
 td { padding: 2px 4px; }
 td button:not(.square) { width: 100%; padding: 2px 6px; background: none; text-align: left; }
 td button.current:not(.square) { background: #7a6a2f; }
-.nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 td:first-child { width: 48px; padding-left: 10px; color: #888; }
 tr:nth-child(even) { background: #232220; }
 

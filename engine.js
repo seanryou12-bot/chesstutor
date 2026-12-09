@@ -1,7 +1,7 @@
 // Stockfish(WASM) Web Worker를 감싼 UCI 클라이언트
-const MIN_UCI_ELO = 1320; // Stockfish가 지원하는 최저 UCI_Elo
-const THINK_MS = 1000;
+const THINK_MS = 800; // 레벨 추천 분석 시간
 const BEST_MS = 1500; // 최대 강도 분석 시간
+const CANDIDATES = 8; // 레벨 추천에서 비교할 후보 수
 
 export class Engine {
   constructor() {
@@ -32,7 +32,7 @@ export class Engine {
   }
 
   // 추천 수(UCI 표기, 예: e2e4)를 돌려준다. 그 사이 새 요청이 오면 null
-  // elo가 null이면 강도 제한 없이 최선의 수를 찾는다
+  // elo가 null이면 최선의 수, 숫자면 그 레벨에 맞춰 고른 수
   suggest(fen, elo) {
     this.stop();
     const ticket = this.ticket;
@@ -51,28 +51,30 @@ export class Engine {
     return job;
   }
 
+  // 항상 최대 강도로 분석하고, 레벨은 고르는 수의 허용 오차로만 조절한다.
+  // (Stockfish 내장 레벨 제한은 기물을 공짜로 주는 수도 무작위로 고른다)
   async search(fen, elo) {
     const full = elo === null;
-    const limited = !full && elo >= MIN_UCI_ELO - 20; // 1300은 최저값 1320으로 처리
-    const weak = !full && !limited;
-    this.set('UCI_LimitStrength', limited);
-    if (limited) this.set('UCI_Elo', Math.max(elo, MIN_UCI_ELO));
-    this.set('MultiPV', weak ? 6 : 1);
+    this.set('UCI_LimitStrength', false);
+    this.set('MultiPV', full ? 1 : CANDIDATES);
     this.worker.postMessage(`position fen ${fen}`);
 
-    const lines = new Map(); // MultiPV 순번 -> { move, score }
-    const best = await this.command(
-      weak ? 'go depth 5' : `go movetime ${full ? BEST_MS : THINK_MS}`,
-      'bestmove',
-      (line) => {
-        const m = line.match(/ multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/);
-        if (!m) return;
-        const [, rank, kind, value, move] = m;
-        const score = kind === 'cp' ? Number(value) : Math.sign(value) * (100000 - Math.abs(value));
-        lines.set(rank, { move, score });
-      },
-    );
-    return weak && lines.size > 0 ? pickWeak([...lines.values()]) : best.split(' ')[1];
+    let depth = 0;
+    let lines = new Map(); // MultiPV 순번 -> { move, score } (가장 깊은 탐색 결과만)
+    const best = await this.command(`go movetime ${full ? BEST_MS : THINK_MS}`, 'bestmove', (line) => {
+      const m = line.match(/ depth (\d+) .* multipv (\d+) score (cp|mate) (-?\d+) (?!lowerbound|upperbound).* pv (\S+)/);
+      if (!m) return;
+      const [, d, rank, kind, value, move] = m;
+      if (Number(d) > depth) {
+        depth = Number(d);
+        lines = new Map();
+      }
+      if (Number(d) < depth) return;
+      const score = kind === 'cp' ? Number(value) : Math.sign(value) * (100000 - Math.abs(value));
+      lines.set(rank, { move, score });
+    });
+    const bestMove = best.split(' ')[1];
+    return full || lines.size === 0 ? bestMove : pickMove([...lines.values()], elo);
   }
 
   set(name, value) {
@@ -80,12 +82,20 @@ export class Engine {
   }
 }
 
-// 1200 레벨: 최선보다 2폰 이내로 나쁜 후보 중에서 점수에 비례해 무작위 선택
-function pickWeak(candidates) {
+// 최선보다 얼마나 나쁜 수까지 허용할지(센티폰). 1200은 1.5폰, 2000은 0.25폰.
+// 기물 하나(약 300)를 공짜로 주는 수는 어느 레벨에서도 후보에서 빠진다.
+export function allowedLoss(elo) {
+  const t = (Math.min(Math.max(elo, 1200), 2000) - 1200) / 800;
+  return 150 - t * 125;
+}
+
+// 허용 범위 안의 후보 중에서, 나쁜 수일수록 덜 뽑히도록 무작위로 고른다
+export function pickMove(candidates, elo) {
+  const window = allowedLoss(elo);
   const top = Math.max(...candidates.map((c) => c.score));
   const pool = candidates
-    .filter((c) => top - c.score <= 200)
-    .map((c) => ({ ...c, weight: Math.exp((c.score - top) / 80) }));
+    .filter((c) => top - c.score <= window)
+    .map((c) => ({ ...c, weight: Math.exp((c.score - top) / (window / 2)) }));
   let r = Math.random() * pool.reduce((sum, c) => sum + c.weight, 0);
   return (pool.find((c) => (r -= c.weight) <= 0) ?? pool[0]).move;
 }

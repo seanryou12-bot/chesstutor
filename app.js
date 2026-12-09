@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=6';
+import { Engine } from './engine.js?v=8';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -24,6 +24,9 @@ let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
 let playTimer = null; // 자동 재생 중이면 타이머
 let openings = {}; // 포지션 -> [ECO, 이름] (vendor/openings.json)
+let lines = []; // 검색용 오프닝 목록 { eco, name, line, key } (vendor/opening-lines.json)
+let follow = null; // 따라 두는 오프닝 { eco, name, line }
+let bookmarks = []; // 북마크한 오프닝 [{ eco, name, line }]
 let animSpeed = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let dropPoint = null; // 끌어서 놓은 화면 좌표 (이 위치에서 칸으로 미끄러진다)
 
@@ -367,7 +370,7 @@ function renderOpening() {
   $('opening-name').textContent = opening ? `${opening.eco} · ${opening.name}` : '-';
 }
 
-fetch('vendor/openings.json?v=6')
+fetch('vendor/openings.json?v=8')
   .then((response) => response.json())
   .then((data) => {
     openings = data;
@@ -375,12 +378,241 @@ fetch('vendor/openings.json?v=6')
   })
   .catch(() => {}); // 없어도 앱은 동작한다
 
+// ---------- 오프닝 검색 / 따라 두기 / 북마크 ----------
+const OPENINGS_KEY = 'chesstutor-openings';
+const normalize = (text) => text.toLowerCase().replace(/['’]/g, '');
+
+fetch('vendor/opening-lines.json?v=8')
+  .then((response) => response.json())
+  .then((data) => {
+    lines = data.map(([eco, name, line]) => ({ eco, name, line, key: normalize(name), code: eco.toLowerCase() }));
+  })
+  .catch(() => {});
+
+function loadOpenings() {
+  try {
+    const data = JSON.parse(localStorage.getItem(OPENINGS_KEY));
+    follow = data?.follow ?? null;
+    bookmarks = data?.bookmarks ?? [];
+  } catch {
+    follow = null;
+    bookmarks = [];
+  }
+}
+
+function saveOpenings() {
+  localStorage.setItem(OPENINGS_KEY, JSON.stringify({ follow, bookmarks }));
+}
+
+// 앞 글자(이름의 첫 글자 또는 각 단어의 첫 글자) 일치를 먼저 보여준다
+function searchOpenings(query) {
+  const q = normalize(query.trim());
+  if (!q) return [];
+  const scored = [];
+  for (const entry of lines) {
+    let score;
+    if (entry.key.startsWith(q)) score = 0;
+    else if (entry.key.split(/[^a-z0-9]+/).some((word) => word.startsWith(q))) score = 1;
+    else if (entry.code.startsWith(q)) score = 2;
+    else if (entry.key.includes(q)) score = 3;
+    else continue;
+    scored.push({ entry, score });
+  }
+  scored.sort((a, b) => a.score - b.score || a.entry.name.length - b.entry.name.length || a.entry.name.localeCompare(b.entry.name));
+  return scored.slice(0, 8).map((s) => s.entry);
+}
+
+const sameOpening = (a, b) => a && b && a.name === b.name && a.line === b.line;
+const lineMoves = (opening) => (opening.line ? opening.line.split(' ') : []);
+
+// 지금 보이는 국면이 따라 두는 오프닝의 수순 위에 있으면 true
+function onLine() {
+  if (!follow) return false;
+  const moves = lineMoves(follow);
+  const history = game.history();
+  return history.length <= moves.length && history.every((san, i) => san === moves[i]);
+}
+
+function numbered(moves, done) {
+  const frag = document.createDocumentFragment();
+  moves.forEach((san, i) => {
+    if (i % 2 === 0) {
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = `${i / 2 + 1}.`;
+      frag.append(num, ' ');
+    }
+    const span = document.createElement('span');
+    span.className = i < done ? 'done' : '';
+    span.textContent = san;
+    frag.append(span, ' ');
+  });
+  return frag;
+}
+
+function followState() {
+  const moves = lineMoves(follow);
+  const history = game.history();
+  if (onLine()) {
+    if (history.length === moves.length) return '오프닝을 모두 따라왔습니다. 이제부터 일반 추천을 합니다.';
+    const mine = game.turn() === myColor;
+    return `${history.length}/${moves.length}수 진행 · 다음: ${moves[history.length]} (${mine ? '내 수' : '상대의 예상 수'})`;
+  }
+  const at = history.findIndex((san, i) => san !== moves[i]);
+  const who = at % 2 === 0 ? '백' : '흑';
+  return `${at + 1}번째 수(${who})에서 오프닝을 벗어났습니다. 일반 추천으로 전환합니다.`;
+}
+
+function renderFollow() {
+  $('follow').hidden = !follow;
+  if (follow) {
+    $('follow-name').textContent = `${follow.eco} · ${follow.name}`;
+    $('follow-line').replaceChildren(numbered(lineMoves(follow), onLine() ? game.history().length : 0));
+    $('follow-state').textContent = followState();
+    const marked = bookmarks.some((b) => sameOpening(b, follow));
+    $('bookmark').textContent = marked ? '★' : '☆';
+    $('bookmark').classList.toggle('on', marked);
+    $('bookmark').setAttribute('aria-label', marked ? '북마크 해제' : '북마크');
+  }
+  $('bookmarks').hidden = bookmarks.length === 0;
+  $('bookmarks').replaceChildren(
+    ...bookmarks.map((opening) => {
+      const chip = document.createElement('span');
+      chip.className = `chip${sameOpening(opening, follow) ? ' current' : ''}`;
+      const pick = document.createElement('button');
+      pick.className = 'pick';
+      pick.textContent = opening.name;
+      pick.title = `${opening.eco} · ${opening.name}`;
+      pick.addEventListener('click', () => chooseOpening(opening));
+      const remove = document.createElement('button');
+      remove.className = 'remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `${opening.name} 북마크 삭제`);
+      remove.addEventListener('click', () => {
+        bookmarks = bookmarks.filter((b) => !sameOpening(b, opening));
+        saveOpenings();
+        renderFollow();
+      });
+      chip.append(pick, remove);
+      return chip;
+    }),
+  );
+}
+
+function chooseOpening(opening) {
+  follow = { eco: opening.eco, name: opening.name, line: opening.line };
+  saveOpenings();
+  $('search').value = '';
+  closeSuggest();
+  refresh(); // 추천을 오프닝 기준으로 다시 계산한다
+}
+
+// 자동 완성 목록
+let suggestions = [];
+let activeSuggestion = -1;
+
+function closeSuggest() {
+  $('suggest').hidden = true;
+  $('search').setAttribute('aria-expanded', 'false');
+  suggestions = [];
+  activeSuggestion = -1;
+}
+
+function paintSuggest() {
+  [...$('suggest').children].forEach((li, i) => li.classList.toggle('active', i === activeSuggestion));
+  $('suggest').children[activeSuggestion]?.scrollIntoView({ block: 'nearest' });
+}
+
+function renderSuggest() {
+  const query = $('search').value;
+  if (!query.trim()) return closeSuggest();
+  suggestions = searchOpenings(query);
+  activeSuggestion = suggestions.length ? 0 : -1;
+  $('suggest').replaceChildren(
+    ...(suggestions.length
+      ? suggestions.map((entry, i) => {
+          const li = document.createElement('li');
+          li.setAttribute('role', 'option');
+          const eco = document.createElement('span');
+          eco.className = 'eco';
+          eco.textContent = entry.eco;
+          const small = document.createElement('small');
+          small.textContent = entry.line;
+          li.append(eco, entry.name, small);
+          li.addEventListener('mousedown', (e) => {
+            e.preventDefault(); // 입력창이 포커스를 잃어 목록이 닫히지 않도록
+            chooseOpening(entry);
+          });
+          li.addEventListener('mousemove', () => {
+            activeSuggestion = i;
+            paintSuggest();
+          });
+          return li;
+        })
+      : [Object.assign(document.createElement('li'), { className: 'none', textContent: lines.length ? '검색 결과가 없습니다' : '오프닝 목록을 불러오는 중…' })]),
+  );
+  $('suggest').hidden = false;
+  $('search').setAttribute('aria-expanded', 'true');
+  paintSuggest();
+}
+
+$('search').addEventListener('input', renderSuggest);
+$('search').addEventListener('focus', renderSuggest);
+$('search').addEventListener('blur', closeSuggest);
+$('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeSuggest();
+    $('search').blur();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if ($('suggest').hidden) renderSuggest();
+    if (!suggestions.length) return;
+    e.preventDefault();
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    activeSuggestion = (activeSuggestion + step + suggestions.length) % suggestions.length;
+    paintSuggest();
+  } else if (e.key === 'Enter' && suggestions[activeSuggestion]) {
+    e.preventDefault();
+    chooseOpening(suggestions[activeSuggestion]);
+  }
+});
+
+$('bookmark').addEventListener('click', () => {
+  if (!follow) return;
+  bookmarks = bookmarks.some((b) => sameOpening(b, follow))
+    ? bookmarks.filter((b) => !sameOpening(b, follow))
+    : [...bookmarks, { ...follow }];
+  saveOpenings();
+  renderFollow();
+});
+
+$('follow-stop').addEventListener('click', () => {
+  follow = null;
+  saveOpenings();
+  refresh();
+});
+
+// 오프닝의 수순을 판에 펼쳐 놓는다
+$('follow-show').addEventListener('click', async () => {
+  if (!follow) return;
+  const moves = lineMoves(follow);
+  const extends_ = record.length <= moves.length && record.every((san, i) => san === moves[i]);
+  const proceed = extends_ || (await confirmDialog({
+    title: '오프닝을 판에 펼칠까요?',
+    detail: `현재 기보 ${record.length}수가 오프닝 수순으로 바뀝니다.`,
+    ok: '펼치기',
+  }));
+  if (!proceed) return;
+  record = moves;
+  goTo(record.length);
+});
+
 function render() {
   renderBoard();
   renderArrows();
   renderMoves();
   renderResult();
   renderOpening();
+  renderFollow();
   $('status').textContent = statusText();
   $('elo-value').textContent = $('elo').value;
   $('anim').value = animSpeed;
@@ -408,7 +640,26 @@ async function askEngine(source, elo) {
   return game.moves({ verbose: true }).find((m) => m.lan === uci) ?? null;
 }
 
+// 오프닝을 따라 두는 중이면, 그 수순의 다음 수를 알려준다. 알려줬으면 true
+function hintFromOpening() {
+  if (!follow || !onLine()) return false;
+  const moves = lineMoves(follow);
+  const san = moves[game.history().length];
+  const move = san && game.moves({ verbose: true }).find((m) => m.san === san);
+  if (!move) return false;
+  engine.stop();
+  if (game.turn() === myColor) {
+    hint = move;
+    renderArrows();
+    setBox('hint', `오프닝: ${move.san}`, `${follow.name} · ${describe(move)}`);
+  } else {
+    setBox('hint', '상대의 수를 두세요', `오프닝상 상대의 예상 수: ${move.san}`);
+  }
+  return true;
+}
+
 async function updateHint() {
+  if (!game.isGameOver() && hintFromOpening()) return;
   if (game.isGameOver() || game.turn() !== myColor) {
     engine.stop();
     if (game.isGameOver()) setBox('hint', '게임 종료');
@@ -652,5 +903,6 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => ($('copy').textContent = '기보 복사'), 1200);
 });
 
+loadOpenings();
 restore();
 refresh();

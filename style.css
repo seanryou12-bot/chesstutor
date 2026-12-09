@@ -113,13 +113,78 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 #opening-name { font-size: 15px; }
 #hint, #best {
   padding: 12px;
-  min-height: 72px;
+  height: 88px; /* 내용이 바뀌어도 칸 크기가 흔들리지 않도록 고정 */
+  overflow: hidden;
   border-radius: 8px;
   background: #1b3a55;
   font-size: 18px;
 }
 #best { background: #1f4a2a; }
-#hint small, #best small { display: block; margin-top: 4px; font-size: 13px; color: #c3d3dc; }
+#hint small, #best small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #c3d3dc;
+}
+
+/* 오프닝 검색 / 따라하기 / 북마크 */
+#opening-tools { display: flex; flex-direction: column; gap: 8px; }
+.search { position: relative; }
+#search {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #4a4743;
+  border-radius: 6px;
+  background: #1c1b19;
+  color: #eee;
+  font: inherit;
+  font-size: 14px;
+}
+#search:focus { outline: 2px solid #3a82da; outline-offset: -1px; }
+#suggest {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #4a4743;
+  border-radius: 8px;
+  background: #2f2d2a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+#suggest li { padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 14px; }
+#suggest li.active, #suggest li:hover { background: #3a5f8f; }
+#suggest li small { display: block; overflow: hidden; color: #aaa; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+#suggest li .eco { color: #d9b86a; margin-right: 6px; font-size: 12px; }
+#suggest li.none { color: #999; cursor: default; }
+#suggest li.none:hover { background: none; }
+#follow { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 8px; background: #3a2f4f; }
+#follow[hidden], #bookmarks[hidden], #suggest[hidden] { display: none; }
+.follow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+#bookmark:not(.square) { padding: 2px 8px; background: none; font-size: 20px; line-height: 1; color: #888; }
+#bookmark.on:not(.square) { color: #f0c24b; }
+#follow-line { font-size: 13px; line-height: 1.6; color: #bbb; }
+#follow-line .done { color: #fff; font-weight: 600; }
+#follow-line .num { color: #888; margin-right: 2px; }
+#follow-state { font-size: 13px; color: #d8cdee; }
+.follow-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.follow-buttons button:not(.square) { padding: 6px 8px; font-size: 13px; }
+#bookmarks { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; max-width: 100%; align-items: center; border-radius: 14px; background: #3f3b36; font-size: 12px; }
+.chip button:not(.square) { padding: 4px 8px; background: none; font-size: 12px; }
+.chip .pick:not(.square) { overflow: hidden; border-radius: 14px 0 0 14px; text-overflow: ellipsis; white-space: nowrap; }
+.chip .pick:not(.square):hover:not(:disabled), .chip .remove:not(.square):hover:not(:disabled) { background: #5e5a55; }
+.chip .remove:not(.square) { border-radius: 0 14px 14px 0; color: #aaa; }
+.chip.current { background: #5b4a86; }
 
 #moves { height: 240px; overflow-y: auto; background: #1c1b19; border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; }

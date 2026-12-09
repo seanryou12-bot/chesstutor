@@ -6,6 +6,7 @@ import { Chess } from '../vendor/chess.js';
 
 const BASE = 'https://raw.githubusercontent.com/lichess-org/chess-openings/master';
 const table = {};
+const lines = []; // 검색과 따라 두기용: [ECO, 이름, 'e4 e5 Nf3 ...']
 let total = 0;
 let duplicates = 0;
 
@@ -17,10 +18,12 @@ for (const file of ['a', 'b', 'c', 'd', 'e']) {
     chess.loadPgn(pgn);
     const key = chess.fen().split(' ').slice(0, 4).join(' ');
     total++;
+    lines.push([eco, name, chess.history().join(' ')]);
     if (table[key]) duplicates++; // 같은 포지션에 이름이 여럿이면 먼저 나온 것을 쓴다
     else table[key] = [eco, name];
   }
 }
 
 writeFileSync(new URL('../vendor/openings.json', import.meta.url), JSON.stringify(table));
+writeFileSync(new URL('../vendor/opening-lines.json', import.meta.url), JSON.stringify(lines));
 console.log(`${total}개 오프닝 -> ${Object.keys(table).length}개 포지션 (겹침 ${duplicates})`);

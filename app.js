@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=4';
+import { Engine } from './engine.js?v=5';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -7,6 +7,7 @@ const FILES = 'abcdefgh';
 const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const START_COUNT = { q: 1, r: 2, b: 2, n: 2, p: 8 }; // 잡힌 기물을 표시하는 순서이기도 하다
+const SPEEDS = { off: 0, slow: 600, normal: 300, fast: 150 }; // 기물 이동 시간 (ms)
 const NAMES = { k: '킹', q: '퀸', r: '룩', b: '비숍', n: '나이트', p: '폰' };
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,8 @@ let selected = null; // 선택한 칸
 let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
 let playTimer = null; // 자동 재생 중이면 타이머
+let animSpeed = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
+let dropPoint = null; // 끌어서 놓은 화면 좌표 (이 위치에서 칸으로 미끄러진다)
 
 // ---------- 기보 ----------
 function replay(target, moves) {
@@ -31,11 +34,72 @@ function replay(target, moves) {
 }
 
 // 직접 이동하면 자동 재생은 멈춘다. 재생 타이머가 부를 때만 keepPlaying으로 유지한다
-function goTo(n, keepPlaying = false) {
+// source: 두 위치 사이의 수를 알아낼 기보 (무르기에서는 지우기 전의 기보)
+function goTo(n, keepPlaying = false, source = record) {
   if (!keepPlaying) stopPlay();
+  const old = ply;
+  const point = dropPoint;
+  dropPoint = null;
   ply = Math.max(0, Math.min(n, record.length));
   replay(game, record.slice(0, ply));
   refresh();
+  if (Math.abs(ply - old) !== 1) return; // 한 수씩 움직일 때만 애니메이션
+  const move = replay(new Chess(), source.slice(0, Math.max(ply, old))).history({ verbose: true }).at(-1);
+  if (move) animateMove(move, ply < old, point);
+}
+
+// ---------- 애니메이션 ----------
+const squareEl = (square) => boardEl.querySelector(`[data-square=${square}]`);
+
+function centerOf(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+
+// square에 놓인 기물이 from 칸(또는 point)에서 미끄러져 온다. 나이트는 살짝 뜨며 넘어간다
+function glide(square, from, { knight = false, point = null } = {}) {
+  const piece = squareEl(square)?.querySelector('.piece:not(.victim)');
+  if (!piece) return;
+  const a = point ?? centerOf(squareEl(from));
+  const b = centerOf(squareEl(square));
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }];
+  if (knight) frames.splice(1, 0, { transform: `translate(${dx / 2}px, ${dy / 2}px) scale(1.3)`, offset: 0.5 });
+  piece.style.position = 'relative';
+  piece.style.zIndex = 5; // 다른 칸 위로 지나가도록
+  const done = () => Object.assign(piece.style, { position: '', zIndex: '' });
+  const animation = piece.animate(frames, { duration: SPEEDS[animSpeed], easing: 'ease-in-out' });
+  animation.onfinish = animation.oncancel = done;
+}
+
+function animateMove(move, reverse, point) {
+  const duration = SPEEDS[animSpeed];
+  if (!duration) return;
+  const [start, end] = reverse ? [move.to, move.from] : [move.from, move.to];
+  glide(end, start, { knight: move.piece === 'n', point: reverse ? null : point });
+
+  if (move.flags.includes('k') || move.flags.includes('q')) { // 캐슬링: 룩도 함께 움직인다
+    const rank = move.from[1];
+    const [from, to] = move.flags.includes('k') ? [`h${rank}`, `f${rank}`] : [`a${rank}`, `d${rank}`];
+    if (reverse) glide(from, to);
+    else glide(to, from);
+  }
+
+  if (move.captured) {
+    const square = squareEl(move.flags.includes('e') ? move.to[0] + move.from[1] : move.to);
+    if (reverse) {
+      square.querySelector('.piece')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration });
+    } else {
+      // 잡힌 기물은 잡는 기물이 도착할 때까지 남아 있다가 사라진다
+      const victim = document.createElement('span');
+      victim.className = `piece victim ${move.color === 'w' ? 'b' : 'w'}`;
+      victim.textContent = GLYPHS[move.captured] + '\uFE0E';
+      square.append(victim);
+      const fade = victim.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration });
+      fade.onfinish = fade.oncancel = () => victim.remove();
+    }
+  }
 }
 
 function stopPlay() {
@@ -43,25 +107,31 @@ function stopPlay() {
   playTimer = null;
 }
 
+// 재생 버튼만 갱신한다. 판 전체를 다시 그리면 진행 중인 기물 애니메이션이 끊긴다
+function renderPlay() {
+  $('play').classList.toggle('playing', !!playTimer);
+  $('play').setAttribute('aria-label', playTimer ? '정지' : '재생');
+}
+
 function togglePlay() {
   if (playTimer) {
     stopPlay();
-    render();
+    renderPlay();
     return;
   }
   if (ply === record.length) goTo(0); // 끝에서 누르면 처음부터
   playTimer = setInterval(() => {
     goTo(ply + 1, true);
     if (ply === record.length) stopPlay();
-    render();
+    renderPlay();
   }, 1000);
-  render();
+  renderPlay();
 }
 
 // ---------- 저장 / 복원 ----------
 function save() {
   const pgn = replay(new Chess(), record).pgn();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, elo: $('elo').value }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, elo: $('elo').value, anim: animSpeed }));
 }
 
 function restore() {
@@ -70,6 +140,7 @@ function restore() {
     if (!data) return;
     myColor = data.color;
     $('elo').value = data.elo;
+    if (data.anim in SPEEDS) animSpeed = data.anim;
     const saved = new Chess();
     saved.loadPgn(data.pgn);
     record = saved.history();
@@ -183,7 +254,7 @@ function renderMoves() {
   $('first').disabled = $('prev').disabled = ply === 0;
   $('next').disabled = $('last').disabled = ply === record.length;
   $('play').disabled = record.length === 0;
-  $('play').textContent = playTimer ? '정지' : '재생';
+  renderPlay();
   // 지난 국면을 보는 중에는 무르기를 막아 기보가 실수로 지워지지 않게 한다
   $('undo').disabled = ply === 0 || ply !== record.length;
   $('save').disabled = $('copy').disabled = record.length === 0;
@@ -273,6 +344,7 @@ function render() {
   renderResult();
   $('status').textContent = statusText();
   $('elo-value').textContent = $('elo').value;
+  $('anim').value = animSpeed;
   document.querySelector(`input[name=color][value=${myColor}]`).checked = true;
   renderCaptures();
 }
@@ -347,8 +419,13 @@ function refresh() {
 }
 
 // ---------- 수 두기 ----------
-function askPromotion() {
+function askPromotion(color) {
   const dialog = $('promotion');
+  for (const button of dialog.querySelectorAll('button')) {
+    const piece = button.querySelector('.piece');
+    piece.className = `piece ${color}`;
+    piece.textContent = GLYPHS[button.value] + '\uFE0E';
+  }
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise((resolve) => {
@@ -361,7 +438,7 @@ async function tryMove(from, to) {
   if (candidates.length === 0) return false;
   let move = candidates[0];
   if (move.promotion) {
-    const piece = await askPromotion();
+    const piece = await askPromotion(game.turn());
     if (!piece) return false; // Esc로 취소
     move = candidates.find((m) => m.promotion === piece);
   }
@@ -430,7 +507,9 @@ document.addEventListener('pointerup', async (e) => {
   endDrag();
   if (!ghost) return; // 클릭은 click 이벤트에서 처리
   const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square')?.dataset.square;
+  dropPoint = { x: e.clientX, y: e.clientY };
   if (to && (await tryMove(from, to))) return;
+  dropPoint = null;
   selected = null;
   renderBoard();
 });
@@ -451,6 +530,10 @@ for (const radio of document.querySelectorAll('input[name=color]')) {
 }
 $('elo').addEventListener('input', () => ($('elo-value').textContent = $('elo').value));
 $('elo').addEventListener('change', refresh);
+$('anim').addEventListener('change', () => {
+  animSpeed = $('anim').value;
+  save();
+});
 
 $('result').addEventListener('click', () => ($('result').hidden = true));
 
@@ -466,8 +549,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 $('undo').addEventListener('click', () => {
+  const before = [...record];
   record.pop();
-  goTo(record.length);
+  goTo(record.length, false, before);
 });
 
 $('new').addEventListener('click', () => {

@@ -179,6 +179,10 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 #follow-state { font-size: 13px; color: #d8cdee; }
 .follow-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .follow-buttons button:not(.square) { padding: 6px 8px; font-size: 13px; }
+.follow-buttons .wide { grid-column: 1 / -1; }
+#follow-note { font-size: 12px; color: #a99bc7; }
+#follow-note:empty { display: none; }
+#hint[hidden], #best[hidden] { display: none; }
 #bookmarks { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; max-width: 100%; align-items: center; border-radius: 14px; background: #3f3b36; font-size: 12px; }
 .chip button:not(.square) { padding: 4px 8px; background: none; font-size: 12px; }

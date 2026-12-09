@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=9';
+import { Engine } from './engine.js?v=10';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -19,6 +19,11 @@ const analyst = new Engine(); // 최대 강도의 최선 수
 let record = []; // 전체 기보 (SAN)
 let ply = 0; // 보고 있는 위치 (둔 수의 개수)
 let myColor = 'w';
+let mode = 'assist'; // 'assist': 체스 도우미, 'play': 컴퓨터 대전
+let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (vendor/opening-stats.json)
+// 대전 모드에서는 내 차례에만 내 기물을 움직일 수 있다
+const humanTurn = () => mode !== 'play' || game.turn() === myColor;
+const foeName = () => (mode === 'play' ? '컴퓨터' : '상대');
 let selected = null; // 선택한 칸
 let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
@@ -135,7 +140,7 @@ function togglePlay() {
 // ---------- 저장 / 복원 ----------
 function save() {
   const pgn = replay(new Chess(), record).pgn();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, elo: $('elo').value, anim: animSpeed }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, elo: $('elo').value, anim: animSpeed }));
 }
 
 function restore() {
@@ -143,6 +148,7 @@ function restore() {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!data) return;
     myColor = data.color;
+    if (data.mode === 'play' || data.mode === 'assist') mode = data.mode;
     $('elo').value = data.elo;
     if (data.anim in SPEEDS) animSpeed = data.anim;
     const saved = new Chess();
@@ -192,7 +198,7 @@ function renderBoard() {
       span.className = `piece ${piece.color}`;
       span.textContent = GLYPHS[piece.type] + '︎';
       el.append(span);
-      el.classList.toggle('movable', piece.color === game.turn());
+      el.classList.toggle('movable', piece.color === game.turn() && humanTurn());
     }
     if (i % 8 === 0) el.append(coord('rank', square[1]));
     if (i >= 56) el.append(coord('file', square[0]));
@@ -280,7 +286,7 @@ function scrollToCurrent() {
 
 // 게임이 끝났으면 { title, detail }, 아니면 null
 function gameResult() {
-  if (game.isCheckmate()) return { title: '체크메이트!', detail: `${game.turn() === myColor ? '상대' : '나'}의 승리` };
+  if (game.isCheckmate()) return { title: '체크메이트!', detail: `${game.turn() === myColor ? foeName() : '나'}의 승리` };
   if (game.isStalemate()) return { title: '스테일메이트', detail: '무승부' };
   if (game.isThreefoldRepetition()) return { title: '3회 동형 반복', detail: '무승부' };
   if (game.isInsufficientMaterial()) return { title: '기물 부족', detail: '무승부' };
@@ -301,7 +307,7 @@ function statusText() {
   const side = game.turn() === 'w' ? '백' : '흑';
   const result = gameResult();
   if (result) return `${result.title} (${result.detail})`;
-  const who = game.turn() === myColor ? '내 차례' : '상대 차례';
+  const who = game.turn() === myColor ? '내 차례' : `${foeName()} 차례`;
   return `${who} (${side})${game.inCheck() ? ' - 체크!' : ''}`;
 }
 
@@ -349,7 +355,7 @@ function renderCaptures() {
     );
   };
   const opponent = myColor === 'w' ? 'b' : 'w';
-  show('top-label', opponent, `상대 (${opponent === 'w' ? '백' : '흑'})`);
+  show('top-label', opponent, `${foeName()} (${opponent === 'w' ? '백' : '흑'})`);
   show('bottom-label', myColor, `나 (${myColor === 'w' ? '백' : '흑'})`);
 }
 
@@ -370,7 +376,7 @@ function renderOpening() {
   $('opening-name').textContent = opening ? `${opening.eco} · ${opening.name}` : '-';
 }
 
-fetch('vendor/openings.json?v=9')
+fetch('vendor/openings.json?v=10')
   .then((response) => response.json())
   .then((data) => {
     openings = data;
@@ -382,7 +388,30 @@ fetch('vendor/openings.json?v=9')
 const OPENINGS_KEY = 'chesstutor-openings';
 const normalize = (text) => text.toLowerCase().replace(/['’]/g, '');
 
-fetch('vendor/opening-lines.json?v=9')
+fetch('vendor/opening-stats.json?v=10')
+  .then((response) => response.json())
+  .then((data) => (stats = data))
+  .catch(() => {}); // 없으면 하위 변형이 많은 쪽을 고른다
+
+// 수순의 다음 수를, 마스터 대국에서 가장 많이 나온 것(자료가 없으면 변형이 많은 것)으로 이어 가며 끝까지 간다
+function completeLine(start) {
+  let line = start;
+  for (;;) {
+    const prefix = line ? `${line} ` : '';
+    const next = new Map(); // 다음 수 -> 그 수로 이어지는 오프닝 수
+    for (const entry of lines) {
+      if (entry.line.length <= prefix.length || !entry.line.startsWith(prefix)) continue;
+      const san = entry.line.slice(prefix.length).split(' ')[0];
+      next.set(san, (next.get(san) ?? 0) + 1);
+    }
+    if (!next.size) return line;
+    const counts = stats[line] ?? {};
+    const [pick] = [...next].sort((a, b) => (counts[b[0]] ?? 0) - (counts[a[0]] ?? 0) || b[1] - a[1])[0];
+    line = prefix + pick;
+  }
+}
+
+fetch('vendor/opening-lines.json?v=10')
   .then((response) => response.json())
   .then((data) => {
     lines = data.map(([eco, name, line]) => ({ eco, name, line, key: normalize(name), code: eco.toLowerCase() }));
@@ -469,6 +498,10 @@ function renderFollow() {
     $('follow-name').textContent = `${follow.eco} · ${follow.name}`;
     $('follow-line').replaceChildren(numbered(lineMoves(follow), onLine() ? game.history().length : 0));
     $('follow-state').textContent = followState();
+    $('follow-note').textContent = follow.base
+      ? `선택한 오프닝: ${follow.base.name} → 마스터 대국에서 가장 많이 둔 수로 ${lineMoves(follow).length - lineMoves(follow.base).length}수를 더 이어 완성`
+      : '';
+    $('follow-complete').textContent = follow.base ? '원래 오프닝으로 되돌리기' : '통계로 끝까지 완성';
     const marked = bookmarks.some((b) => sameOpening(b, follow));
     $('bookmark').textContent = marked ? '★' : '☆';
     $('bookmark').classList.toggle('on', marked);
@@ -580,9 +613,26 @@ $('bookmark').addEventListener('click', () => {
   if (!follow) return;
   bookmarks = bookmarks.some((b) => sameOpening(b, follow))
     ? bookmarks.filter((b) => !sameOpening(b, follow))
-    : [...bookmarks, { ...follow }];
+    : [...bookmarks, { eco: follow.eco, name: follow.name, line: follow.line }];
   saveOpenings();
   renderFollow();
+});
+
+$('follow-complete').addEventListener('click', () => {
+  if (!follow) return;
+  if (follow.base) {
+    follow = follow.base;
+  } else {
+    const line = completeLine(follow.line);
+    const final = lines.find((entry) => entry.line === line);
+    if (!final || line === follow.line) {
+      $('follow-note').textContent = '이미 가장 구체적인 오프닝이라 더 이을 수가 없습니다.';
+      return;
+    }
+    follow = { eco: final.eco, name: final.name, line, base: { eco: follow.eco, name: follow.name, line: follow.line } };
+  }
+  saveOpenings();
+  refresh();
 });
 
 $('follow-stop').addEventListener('click', () => {
@@ -617,6 +667,9 @@ function render() {
   $('elo-value').textContent = $('elo').value;
   $('anim').value = animSpeed;
   document.querySelector(`input[name=color][value=${myColor}]`).checked = true;
+  document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
+  $('elo-label').textContent = mode === 'play' ? '컴퓨터 레벨' : '추천 레벨';
+  $('hint').hidden = $('best').hidden = mode === 'play';
   renderCaptures();
 }
 
@@ -641,11 +694,14 @@ async function askEngine(source, elo) {
 }
 
 // 오프닝을 따라 두는 중이면, 그 수순의 다음 수를 알려준다. 알려줬으면 true
+function openingMove() {
+  if (!follow || !onLine()) return null;
+  const san = lineMoves(follow)[game.history().length];
+  return (san && game.moves({ verbose: true }).find((m) => m.san === san)) || null;
+}
+
 function hintFromOpening() {
-  if (!follow || !onLine()) return false;
-  const moves = lineMoves(follow);
-  const san = moves[game.history().length];
-  const move = san && game.moves({ verbose: true }).find((m) => m.san === san);
+  const move = openingMove();
   if (!move) return false;
   engine.stop();
   if (game.turn() === myColor) {
@@ -659,6 +715,7 @@ function hintFromOpening() {
 }
 
 async function updateHint() {
+  if (mode === 'play') return;
   if (!game.isGameOver() && hintFromOpening()) return;
   if (game.isGameOver() || game.turn() !== myColor) {
     engine.stop();
@@ -680,6 +737,7 @@ async function updateHint() {
 
 // 최선의 수는 레벨, 차례와 관계없이 항상 표시한다
 async function updateBest() {
+  if (mode === 'play') return;
   if (game.isGameOver()) {
     analyst.stop();
     setBox('best', '게임 종료');
@@ -704,8 +762,38 @@ function refresh() {
   best = null;
   save();
   render();
-  updateHint();
-  updateBest();
+  if (mode === 'play') {
+    analyst.stop();
+    engine.stop();
+    computerMove();
+  } else {
+    updateHint();
+    updateBest();
+  }
+}
+
+// ---------- 컴퓨터 대전 ----------
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 컴퓨터 차례면 수를 둔다. 오프닝을 따라 두는 중이면 그 수순대로, 아니면 레벨에 맞는 수를 둔다
+async function computerMove() {
+  if (mode !== 'play' || game.isGameOver() || game.turn() === myColor || ply !== record.length) return;
+  const fen = game.fen();
+  let move = openingMove();
+  if (move) {
+    await sleep(400);
+  } else {
+    try {
+      const uci = await engine.suggest(fen, Number($('elo').value));
+      move = uci && game.moves({ verbose: true }).find((m) => m.lan === uci);
+    } catch {
+      $('status').textContent = '엔진을 불러오지 못했습니다';
+      return;
+    }
+  }
+  if (!move || mode !== 'play' || fen !== game.fen() || ply !== record.length) return; // 그 사이 국면이 바뀜
+  record = [...record, move.san];
+  goTo(ply + 1);
 }
 
 // ---------- 수 두기 ----------
@@ -737,6 +825,7 @@ function askPromotion(color) {
 }
 
 async function tryMove(from, to) {
+  if (!humanTurn()) return false;
   const candidates = game.moves({ square: from, verbose: true }).filter((m) => m.to === to);
   if (candidates.length === 0) return false;
   let move = candidates[0];
@@ -765,7 +854,7 @@ boardEl.addEventListener('click', async (e) => {
   if (!square) return;
   if (selected && (await tryMove(selected, square))) return;
   const piece = game.get(square);
-  selected = piece?.color === game.turn() && square !== selected ? square : null;
+  selected = piece?.color === game.turn() && humanTurn() && square !== selected ? square : null;
   renderBoard();
 });
 
@@ -795,7 +884,7 @@ function endDrag() {
 
 boardEl.addEventListener('pointerdown', (e) => {
   const square = e.target.closest('.square')?.dataset.square;
-  if (e.button !== 0 || drag || !square || game.get(square)?.color !== game.turn()) return;
+  if (e.button !== 0 || drag || !square || game.get(square)?.color !== game.turn() || !humanTurn()) return;
   drag = { from: square, x: e.clientX, y: e.clientY, pointerId: e.pointerId, ghost: null };
 });
 
@@ -830,6 +919,13 @@ document.addEventListener('pointercancel', (e) => {
 });
 
 // ---------- 설정 / 버튼 ----------
+for (const radio of document.querySelectorAll('input[name=mode]')) {
+  radio.addEventListener('change', () => {
+    mode = radio.value;
+    refresh();
+  });
+}
+
 for (const radio of document.querySelectorAll('input[name=color]')) {
   radio.addEventListener('change', () => {
     myColor = radio.value;
@@ -859,6 +955,8 @@ document.addEventListener('keydown', (e) => {
 $('undo').addEventListener('click', () => {
   const before = [...record];
   record.pop();
+  // 대전 모드에서는 컴퓨터의 수까지 함께 물러서 내 차례로 돌아온다
+  if (mode === 'play' && record.length && replay(new Chess(), record).turn() !== myColor) record.pop();
   goTo(record.length, false, before);
 });
 

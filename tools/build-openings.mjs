@@ -3,6 +3,7 @@
 // 실행: node tools/build-openings.mjs
 import { writeFileSync } from 'node:fs';
 import { Chess } from '../vendor/chess.js';
+import famous from './famous-openings.mjs';
 
 const BASE = 'https://raw.githubusercontent.com/lichess-org/chess-openings/master';
 const table = {};
@@ -22,6 +23,18 @@ for (const file of ['a', 'b', 'c', 'd', 'e']) {
     if (table[key]) duplicates++; // 같은 포지션에 이름이 여럿이면 먼저 나온 것을 쓴다
     else table[key] = [eco, name];
   }
+}
+
+// 유명한 오프닝 추가 (이름이 이미 있으면 건너뜀)
+const names = new Set(lines.map((l) => l[1].toLowerCase()));
+for (const [eco, name, line] of famous) {
+  if (names.has(name.toLowerCase())) continue;
+  const chess = new Chess();
+  for (const san of line.split(' ')) chess.move(san); // 불법 수가 있으면 여기서 오류
+  const key = chess.fen().split(' ').slice(0, 4).join(' ');
+  lines.push([eco, name, line]);
+  if (!table[key]) table[key] = [eco, name];
+  total++;
 }
 
 writeFileSync(new URL('../vendor/openings.json', import.meta.url), JSON.stringify(table));

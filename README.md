@@ -14,6 +14,7 @@ https://seanryou12-bot.github.io/chesstutor/
 
 ## 사용법
 
+0. **모드**: "체스 도우미"(기본)는 내 차례에 추천 수를 알려주고 상대 수는 직접 입력합니다. "컴퓨터 대전"은 내가 두면 컴퓨터가 선택한 레벨로 바로 응수하는 일반 대국이며, 추천 칸은 숨겨지고 무르기는 컴퓨터의 수까지 함께 물립니다. 두 모드 모두 오프닝 기능을 쓸 수 있고, 대전 모드에서는 컴퓨터가 오프닝 수순대로 둡니다.
 1. 내 색깔(백/흑)을 고릅니다. 내 기물이 항상 아래쪽에 놓입니다.
 2. 추천 레벨(1200~2000 ELO)을 고릅니다.
 3. 내 차례에는 **파란 화살표**로 선택한 레벨의 추천 수가 나옵니다. 추천과 다른 수를 둬도 됩니다.
@@ -23,7 +24,8 @@ https://seanryou12-bot.github.io/chesstutor/
 6. 폰이 끝까지 가면 퀸·룩·비숍·나이트 그림 4개가 2x2로 나옵니다.
 7. 각 진영 옆에 그 편이 잡은 기물이 표시되고, 기물 점수가 앞선 쪽에 `+3`처럼 차이가 나옵니다. 폰이 승진했다면 "승진" 칸에 승진한 기물이 따로 표시됩니다.
 8. 체스판 옆에 오프닝 이름(ECO 코드 포함)이 나옵니다. 수가 진행되면 `Queen's Gambit` → `Queen's Gambit Accepted`처럼 이름이 구체적으로 바뀌며, 수순이 달라도 같은 포지션이면 같은 이름으로 인식합니다. 저장하는 PGN에도 ECO와 오프닝 이름이 들어갑니다.
-9. **오프닝 검색**: 검색창에 앞 글자만 써도(`quee`, `sicil`, ECO 코드 `B20`) 추천 목록이 나옵니다. 오프닝을 고르면 컴퓨터가 그 수순에 맞춰 추천합니다(내 차례에는 오프닝의 다음 수, 상대 차례에는 상대의 예상 수). 수순에서 벗어나거나 오프닝이 끝나면 일반 추천으로 돌아옵니다. "보드에 펼쳐 보기"로 수순을 판에 놓아 볼 수 있고, ☆로 북마크하면 아래 칩으로 저장되어 다시 고를 수 있습니다.
+9. **오프닝 검색**: 검색창에 앞 글자만 써도(`quee`, `sicil`, ECO 코드 `B20`) 추천 목록이 나옵니다. 오프닝을 고르면 컴퓨터가 그 수순에 맞춰 추천합니다(내 차례에는 오프닝의 다음 수, 상대 차례에는 상대의 예상 수). 수순에서 벗어나거나 오프닝이 끝나면 일반 추천으로 돌아옵니다. "보드에 펼쳐 보기"로 수순을 판에 놓아 볼 수 있고, ☆로 북마크하면 아래 칩으로 저장되어 다시 고를 수 있습니다. ICBM Gambit, Scholar's Mate, Fried Liver Attack, Légal Trap, Elephant Trap 같은 유명한 함정·별명은 `tools/famous-openings.mjs`에서 추가한 것입니다.
+10. **통계로 끝까지 완성**: 오프닝을 고른 뒤 이 버튼을 누르면, 갈림길마다 Lichess 마스터 대국에서 가장 많이 나온 수를 골라 가장 구체적인 변형까지 수순을 이어 줍니다(예: Sicilian Defense → Najdorf Variation, Browne Variation). 완성된 수순도 펼쳐 보기와 컴퓨터 대전에서 똑같이 쓸 수 있고, "원래 오프닝으로 되돌리기"로 취소합니다.
 
 기물은 클릭 두 번(기물 → 목적지) 또는 끌어다 놓기로 옮깁니다. 잘못 입력했으면 "한 수 무르기"를 누릅니다.
 
@@ -39,4 +41,5 @@ ELO 값은 근사치입니다. Stockfish의 내장 레벨 제한은 기물을 �
 
 - `vendor/stockfish-*`: [Stockfish.js](https://github.com/nmrugg/stockfish.js), GPLv3
 - `vendor/chess.js`: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause
-- `vendor/openings.json`: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. `node tools/build-openings.mjs`로 다시 만들 수 있습니다.
+- `vendor/opening-stats.json`: 오프닝 갈림길별 Lichess 마스터 대국 통계(Lichess opening explorer 조회 결과). `node tools/build-stats.mjs`로 다시 만들 수 있습니다.
+- `vendor/openings.json`, `vendor/opening-lines.json`: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. `node tools/build-openings.mjs`로 다시 만들 수 있습니다.

@@ -101,6 +101,7 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
 #best-line { stroke: #2fae4a; stroke-width: 0.12; }
 #best-head path { fill: #2fae4a; }
 
+aside.record { width: 240px; }
 aside { width: 300px; display: flex; flex-direction: column; gap: 12px; }
 h1 { margin: 0; font-size: 22px; }
 h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
@@ -186,7 +187,7 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 .chip .remove:not(.square) { border-radius: 0 14px 14px 0; color: #aaa; }
 .chip.current { background: #5b4a86; }
 
-#moves { height: 240px; overflow-y: auto; background: #1c1b19; border-radius: 8px; }
+#moves { height: min(56vh, 420px); overflow-y: auto; background: #1c1b19; border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; }
 td { padding: 2px 4px; }
 td button:not(.square) { width: 100%; padding: 2px 6px; background: none; text-align: left; }

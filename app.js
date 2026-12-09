@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=8';
+import { Engine } from './engine.js?v=9';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -370,7 +370,7 @@ function renderOpening() {
   $('opening-name').textContent = opening ? `${opening.eco} · ${opening.name}` : '-';
 }
 
-fetch('vendor/openings.json?v=8')
+fetch('vendor/openings.json?v=9')
   .then((response) => response.json())
   .then((data) => {
     openings = data;
@@ -382,7 +382,7 @@ fetch('vendor/openings.json?v=8')
 const OPENINGS_KEY = 'chesstutor-openings';
 const normalize = (text) => text.toLowerCase().replace(/['’]/g, '');
 
-fetch('vendor/opening-lines.json?v=8')
+fetch('vendor/opening-lines.json?v=9')
   .then((response) => response.json())
   .then((data) => {
     lines = data.map(([eco, name, line]) => ({ eco, name, line, key: normalize(name), code: eco.toLowerCase() }));

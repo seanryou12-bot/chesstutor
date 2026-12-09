@@ -29,6 +29,7 @@ let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (
 const humanTurn = () => mode !== 'play' || game.turn() === myColor;
 const foeName = () => (mode === 'play' ? '컴퓨터' : '상대');
 let selected = null; // 선택한 칸
+let book = null; // 따라 두는 오프닝의 다음 수 (보라색 화살표)
 let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
 let playTimer = null; // 자동 재생 중이면 타이머
@@ -220,6 +221,7 @@ function coord(kind, text) {
 }
 
 function renderArrows() {
+  drawArrow($('book-line'), book);
   drawArrow($('arrow-line'), hint);
   drawArrow($('best-line'), best);
   $('mark-arrows').replaceChildren(...marks.arrows.map(({ from, to }) => markPath(from, to)));
@@ -558,6 +560,13 @@ function renderFollow() {
   if (!bookmarks.length) $('bookmarks').textContent = '북마크한 오프닝이 없습니다. 오프닝을 고른 뒤 ☆를 눌러 추가하세요.';
 }
 
+document.addEventListener('pointerdown', (e) => {
+  if (bookmarksOpen && !e.target.closest('.search-row')) {
+    bookmarksOpen = false;
+    renderFollow();
+  }
+});
+
 $('bookmarks-toggle').addEventListener('click', () => {
   bookmarksOpen = !bookmarksOpen;
   renderFollow();
@@ -738,27 +747,12 @@ function openingMove() {
   return (san && game.moves({ verbose: true }).find((m) => m.san === san)) || null;
 }
 
-function hintFromOpening() {
-  const move = openingMove();
-  if (!move) return false;
-  engine.stop();
-  if (game.turn() === myColor) {
-    hint = move;
-    renderArrows();
-    setBox('hint', `오프닝: ${move.san}`, `${follow.name} · ${describe(move)}`);
-  } else {
-    setBox('hint', '상대의 수를 두세요', `오프닝상 상대의 예상 수: ${move.san}`);
-  }
-  return true;
-}
-
 async function updateHint() {
   if (mode === 'play') return;
-  if (!game.isGameOver() && hintFromOpening()) return;
   if (game.isGameOver() || game.turn() !== myColor) {
     engine.stop();
     if (game.isGameOver()) setBox('hint', '게임 종료');
-    else setBox('hint', '상대의 수를 두세요', '체스판 위쪽의 상대 기물을 옮기면 추천 수를 알려드립니다.');
+    else setBox('hint', '상대의 수를 두세요', '위쪽의 상대 기물을 옮기세요.');
     return;
   }
   setBox('hint', '생각 중…');
@@ -797,6 +791,7 @@ async function updateBest() {
 function refresh() {
   selected = null;
   hintOn = false;
+  book = mode === 'assist' && !game.isGameOver() ? openingMove() : null;
   if (!keepMarks) clearMarks();
   hint = null;
   best = null;

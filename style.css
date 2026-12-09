@@ -99,10 +99,12 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
 #arrow-line { stroke: #1e7fd6; stroke-width: 0.22; }
 #head path { fill: #1e7fd6; }
 #best-line { stroke: #2fae4a; stroke-width: 0.12; }
+#book-line { fill: none; stroke: #9b6bd6; stroke-width: 0.26; }
+#book-head path { fill: #9b6bd6; }
 #best-head path { fill: #2fae4a; }
 
 aside.record { width: 240px; }
-aside { width: 300px; display: flex; flex-direction: column; gap: 12px; }
+aside { width: 300px; display: flex; flex-direction: column; gap: 9px; }
 h1 { margin: 0; font-size: 22px; }
 h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 .field { display: flex; flex-direction: column; gap: 4px; }
@@ -114,7 +116,7 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 #opening-name { font-size: 15px; }
 #hint, #best {
   padding: 12px;
-  height: 88px; /* 내용이 바뀌어도 칸 크기가 흔들리지 않도록 고정 */
+  height: 72px; /* 내용이 바뀌어도 칸 크기가 흔들리지 않도록 고정 */
   overflow: hidden;
   border-radius: 8px;
   background: #1b3a55;
@@ -124,7 +126,7 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 #hint small, #best small {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   overflow: hidden;
   margin-top: 4px;
   font-size: 13px;
@@ -134,11 +136,20 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 
 /* 오프닝 검색 / 따라하기 / 북마크 */
 #opening-tools { display: flex; flex-direction: column; gap: 8px; }
-.search-row { display: flex; gap: 8px; }
+.row2 { display: grid; grid-template-columns: auto 1fr; gap: 16px; }
+.search-row { position: relative; display: flex; gap: 8px; }
 .search-row .search { flex: 1; min-width: 0; }
 #bookmarks-toggle:not(.square) { padding: 0 10px; white-space: nowrap; font-size: 13px; }
 #bookmarks-toggle.open:not(.square) { background: #5b4a86; }
-#bookmarks { padding: 8px; border-radius: 8px; background: #2f2d2a; max-height: 220px; overflow-y: auto; font-size: 13px; color: #aaa; }
+#bookmarks {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 100%;
+  border: 1px solid #4a4743;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  padding: 8px; border-radius: 8px; background: #2f2d2a; max-height: 220px; overflow-y: auto; font-size: 13px; color: #aaa; }
 .search { position: relative; }
 #search {
   width: 100%;
@@ -178,7 +189,7 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 .follow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
 #bookmark:not(.square) { padding: 2px 8px; background: none; font-size: 20px; line-height: 1; color: #888; }
 #bookmark.on:not(.square) { color: #f0c24b; }
-#follow-line { font-size: 13px; line-height: 1.6; color: #bbb; }
+#follow-line { max-height: 4.9em; overflow-y: auto; font-size: 13px; line-height: 1.6; color: #bbb; }
 #follow-line .done { color: #fff; font-weight: 600; }
 #follow-line .num { color: #888; margin-right: 2px; }
 #follow-state { font-size: 13px; color: #d8cdee; }

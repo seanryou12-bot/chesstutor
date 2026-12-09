@@ -134,6 +134,11 @@ h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 
 /* 오프닝 검색 / 따라하기 / 북마크 */
 #opening-tools { display: flex; flex-direction: column; gap: 8px; }
+.search-row { display: flex; gap: 8px; }
+.search-row .search { flex: 1; min-width: 0; }
+#bookmarks-toggle:not(.square) { padding: 0 10px; white-space: nowrap; font-size: 13px; }
+#bookmarks-toggle.open:not(.square) { background: #5b4a86; }
+#bookmarks { padding: 8px; border-radius: 8px; background: #2f2d2a; max-height: 220px; overflow-y: auto; font-size: 13px; color: #aaa; }
 .search { position: relative; }
 #search {
   width: 100%;
@@ -233,6 +238,18 @@ td:first-child { width: 48px; padding-left: 10px; color: #888; }
 tr:nth-child(even) { background: #232220; }
 
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.buttons .wide { grid-column: 1 / -1; }
+.buttons [hidden] { display: none; }
+#keep-marks[aria-pressed="true"]:not(.square) { background: #2b6fc2; }
+#hint-btn:not(.square) { background: #1f4a2a; }
+#hint-btn:hover:not(:disabled):not(.square) { background: #2a6338; }
+
+/* 우클릭으로 표시한 칸. 기물 아래, 칸 배경 위에 깔린다 */
+.square.mark { isolation: isolate; }
+.square.mark::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(215, 55, 45, 0.6); pointer-events: none; }
+#mark-arrows path { fill: none; stroke: #e08a1e; stroke-width: 0.16; }
+#mark-arrows path.preview { opacity: 0.55; }
+#mark-head path { fill: #e08a1e; }
 button:not(.square) {
   padding: 8px;
   border: 0;

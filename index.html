@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>체스 도우미</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <main>
@@ -18,10 +18,14 @@
             <marker id="head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
               <path d="M0,0 L3,1.5 L0,3 Z"/>
             </marker>
+          <marker id="mark-head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
+            <path d="M0,0 L3,1.5 L0,3 Z"/>
+          </marker>
           <marker id="best-head" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
             <path d="M0,0 L3,1.5 L0,3 Z"/>
           </marker>
           </defs>
+          <g id="mark-arrows"></g>
           <path id="arrow-line" marker-end="url(#head)"/>
           <path id="best-line" marker-end="url(#best-head)"/>
         </svg>
@@ -74,9 +78,12 @@
         <span id="opening-name">-</span>
       </div>
       <div id="opening-tools">
-        <div class="search">
-          <input id="search" type="search" placeholder="오프닝 검색 (예: Sicilian, Queen, B20)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="suggest">
-          <ul id="suggest" role="listbox" hidden></ul>
+        <div class="search-row">
+          <div class="search">
+            <input id="search" type="search" placeholder="오프닝 검색 (예: Sicilian, B20)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="suggest">
+            <ul id="suggest" role="listbox" hidden></ul>
+          </div>
+          <button id="bookmarks-toggle" aria-expanded="false" aria-controls="bookmarks">★ 북마크</button>
         </div>
         <div id="follow" hidden>
           <div class="follow-head">
@@ -124,10 +131,12 @@
       </div>
 
       <div class="buttons">
+        <button id="hint-btn" class="wide" hidden>힌트</button>
         <button id="undo">한 수 무르기</button>
         <button id="new">새 게임</button>
         <button id="save">기보 저장 (PGN)</button>
         <button id="copy">기보 복사</button>
+        <button id="keep-marks" class="wide" aria-pressed="false" title="우클릭으로 그린 화살표와 색 표시를 수가 넘어가도 남겨 둡니다">표시 유지: 꺼짐</button>
       </div>
     </aside>
   </main>
@@ -151,6 +160,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

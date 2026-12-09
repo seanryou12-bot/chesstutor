@@ -19,6 +19,10 @@ const analyst = new Engine(); // 최대 강도의 최선 수
 let record = []; // 전체 기보 (SAN)
 let ply = 0; // 보고 있는 위치 (둔 수의 개수)
 let myColor = 'w';
+let keepMarks = false; // 수가 넘어가도 우클릭 표시를 유지
+let hintOn = false; // 대전 모드에서 힌트(최선의 수)를 보여 주는 중
+let bookmarksOpen = false;
+const marks = { squares: new Set(), arrows: [] }; // 우클릭으로 그린 표시
 let mode = 'assist'; // 'assist': 체스 도우미, 'play': 컴퓨터 대전
 let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (vendor/opening-stats.json)
 // 대전 모드에서는 내 차례에만 내 기물을 움직일 수 있다
@@ -140,7 +144,7 @@ function togglePlay() {
 // ---------- 저장 / 복원 ----------
 function save() {
   const pgn = replay(new Chess(), record).pgn();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, elo: $('elo').value, anim: animSpeed }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, keepMarks, elo: $('elo').value, anim: animSpeed }));
 }
 
 function restore() {
@@ -148,6 +152,7 @@ function restore() {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!data) return;
     myColor = data.color;
+    keepMarks = !!data.keepMarks;
     if (data.mode === 'play' || data.mode === 'assist') mode = data.mode;
     $('elo').value = data.elo;
     if (data.anim in SPEEDS) animSpeed = data.anim;
@@ -190,6 +195,7 @@ function renderBoard() {
     el.classList.toggle('selected', square === selected);
     el.classList.toggle('last', square === last?.from || square === last?.to);
     el.classList.toggle('check', game.inCheck() && piece?.type === 'k' && piece.color === game.turn());
+    el.classList.toggle('mark', marks.squares.has(square));
     el.classList.toggle('target', !!target);
     el.classList.toggle('capture', !!target?.captured);
 
@@ -216,27 +222,43 @@ function coord(kind, text) {
 function renderArrows() {
   drawArrow($('arrow-line'), hint);
   drawArrow($('best-line'), best);
+  $('mark-arrows').replaceChildren(...marks.arrows.map(({ from, to }) => markPath(from, to)));
+}
+
+// 우클릭으로 그린 화살표 한 개. 나이트 이동(1x2, 2x1)이면 L자
+function markPath(from, to, preview = false) {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const df = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0]));
+  const dr = Math.abs(Number(from[1]) - Number(to[1]));
+  path.setAttribute('d', arrowPath(from, to, df * dr === 2));
+  path.setAttribute('marker-end', 'url(#mark-head)');
+  if (preview) path.classList.add('preview');
+  return path;
 }
 
 function drawArrow(line, move) {
   line.style.display = move ? '' : 'none';
   if (!move) return;
+  line.setAttribute('d', arrowPath(move.from, move.to, move.piece === 'n'));
+}
+
+function arrowPath(from, to, knight) {
   const order = squaresInViewOrder();
   const center = (square) => {
     const i = order.indexOf(square);
     return [(i % 8) + 0.5, Math.floor(i / 8) + 0.5];
   };
-  const [x1, y1] = center(move.from);
-  const [x2, y2] = center(move.to);
+  const [x1, y1] = center(from);
+  const [x2, y2] = center(to);
   const points = [[x1, y1]];
   // 나이트는 L자: 두 칸 방향으로 먼저 간 뒤 한 칸 꺾는다
-  if (move.piece === 'n') {
+  if (knight) {
     points.push(Math.abs(x2 - x1) > Math.abs(y2 - y1) ? [x2, y1] : [x1, y2]);
   }
   const [px, py] = points.at(-1);
   const trim = 0.3 / Math.hypot(x2 - px, y2 - py); // 화살촉이 칸 중앙에서 끝나도록 줄인다
   points.push([x2 - (x2 - px) * trim, y2 - (y2 - py) * trim]);
-  line.setAttribute('d', `M${points.join(' L')}`);
+  return `M${points.join(' L')}`;
 }
 
 function moveCell(index) {
@@ -286,7 +308,7 @@ function scrollToCurrent() {
 
 // 게임이 끝났으면 { title, detail }, 아니면 null
 function gameResult() {
-  if (game.isCheckmate()) return { title: '체크메이트!', detail: `${game.turn() === myColor ? foeName() : '나'}의 승리` };
+  if (game.isCheckmate()) return { title: '체크메이트!', detail: `${game.turn() === 'w' ? '흑' : '백'} 승리` };
   if (game.isStalemate()) return { title: '스테일메이트', detail: '무승부' };
   if (game.isThreefoldRepetition()) return { title: '3회 동형 반복', detail: '무승부' };
   if (game.isInsufficientMaterial()) return { title: '기물 부족', detail: '무승부' };
@@ -507,7 +529,10 @@ function renderFollow() {
     $('bookmark').classList.toggle('on', marked);
     $('bookmark').setAttribute('aria-label', marked ? '북마크 해제' : '북마크');
   }
-  $('bookmarks').hidden = bookmarks.length === 0;
+  $('bookmarks').hidden = !bookmarksOpen;
+  $('bookmarks-toggle').classList.toggle('open', bookmarksOpen);
+  $('bookmarks-toggle').setAttribute('aria-expanded', bookmarksOpen);
+  $('bookmarks-toggle').textContent = `★ 북마크${bookmarks.length ? ` (${bookmarks.length})` : ''}`;
   $('bookmarks').replaceChildren(
     ...bookmarks.map((opening) => {
       const chip = document.createElement('span');
@@ -530,13 +555,20 @@ function renderFollow() {
       return chip;
     }),
   );
+  if (!bookmarks.length) $('bookmarks').textContent = '북마크한 오프닝이 없습니다. 오프닝을 고른 뒤 ☆를 눌러 추가하세요.';
 }
+
+$('bookmarks-toggle').addEventListener('click', () => {
+  bookmarksOpen = !bookmarksOpen;
+  renderFollow();
+});
 
 function chooseOpening(opening) {
   follow = { eco: opening.eco, name: opening.name, line: opening.line };
   saveOpenings();
   $('search').value = '';
   closeSuggest();
+  bookmarksOpen = false;
   refresh(); // 추천을 오프닝 기준으로 다시 계산한다
 }
 
@@ -669,7 +701,13 @@ function render() {
   document.querySelector(`input[name=color][value=${myColor}]`).checked = true;
   document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
   $('elo-label').textContent = mode === 'play' ? '컴퓨터 레벨' : '추천 레벨';
-  $('hint').hidden = $('best').hidden = mode === 'play';
+  $('hint').hidden = mode === 'play';
+  $('best').hidden = mode === 'play' && !hintOn;
+  $('hint-btn').hidden = mode !== 'play';
+  $('hint-btn').disabled = !humanTurn() || game.isGameOver();
+  $('hint-btn').textContent = hintOn ? '힌트 숨기기' : '힌트';
+  $('keep-marks').textContent = `표시 유지: ${keepMarks ? '켜짐' : '꺼짐'}`;
+  $('keep-marks').setAttribute('aria-pressed', keepMarks);
   renderCaptures();
 }
 
@@ -737,7 +775,7 @@ async function updateHint() {
 
 // 최선의 수는 레벨, 차례와 관계없이 항상 표시한다
 async function updateBest() {
-  if (mode === 'play') return;
+  if (mode === 'play' && !hintOn) return;
   if (game.isGameOver()) {
     analyst.stop();
     setBox('best', '게임 종료');
@@ -758,6 +796,8 @@ async function updateBest() {
 
 function refresh() {
   selected = null;
+  hintOn = false;
+  if (!keepMarks) clearMarks();
   hint = null;
   best = null;
   save();
@@ -855,7 +895,9 @@ boardEl.addEventListener('click', async (e) => {
   if (selected && (await tryMove(selected, square))) return;
   const piece = game.get(square);
   selected = piece?.color === game.turn() && humanTurn() && square !== selected ? square : null;
+  if (!keepMarks || !selected) clearMarks(); // 표시 유지 중에는 기물을 고르는 클릭으로는 지우지 않는다
   renderBoard();
+  renderArrows();
 });
 
 // ---------- 끌어다 놓기 ----------
@@ -939,6 +981,72 @@ $('anim').addEventListener('change', () => {
   save();
 });
 
+$('hint-btn').addEventListener('click', () => {
+  hintOn = !hintOn;
+  best = null;
+  render();
+  if (hintOn) updateBest();
+  else {
+    analyst.stop();
+    renderArrows();
+  }
+});
+
+$('keep-marks').addEventListener('click', () => {
+  keepMarks = !keepMarks;
+  save();
+  render();
+});
+
+// ---------- 우클릭 표시 ----------
+// 칸을 우클릭: 색 표시(다시 하면 해제). 우클릭하고 끌기: 화살표(같은 화살표를 다시 그리면 해제)
+function clearMarks() {
+  marks.squares.clear();
+  marks.arrows.length = 0;
+}
+
+let rdrag = null; // { from, pointerId }
+let menuBlockedUntil = 0;
+const squareAt = (x, y) => document.elementFromPoint(x, y)?.closest('#board .square')?.dataset.square ?? null;
+
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('#board') || Date.now() < menuBlockedUntil) e.preventDefault();
+});
+
+boardEl.addEventListener('pointerdown', (e) => {
+  const from = e.button === 2 ? squareAt(e.clientX, e.clientY) : null;
+  if (from) rdrag = { from, pointerId: e.pointerId };
+});
+
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== rdrag?.pointerId) return;
+  $('mark-arrows').querySelector('.preview')?.remove();
+  const to = squareAt(e.clientX, e.clientY);
+  if (to && to !== rdrag.from) $('mark-arrows').append(markPath(rdrag.from, to, true));
+});
+
+document.addEventListener('pointerup', (e) => {
+  if (e.button !== 2 || e.pointerId !== rdrag?.pointerId) return;
+  const { from } = rdrag;
+  rdrag = null;
+  menuBlockedUntil = Date.now() + 400;
+  const to = squareAt(e.clientX, e.clientY);
+  if (to === from) {
+    if (!marks.squares.delete(from)) marks.squares.add(from);
+  } else if (to) {
+    const i = marks.arrows.findIndex((a) => a.from === from && a.to === to);
+    if (i >= 0) marks.arrows.splice(i, 1);
+    else marks.arrows.push({ from, to });
+  }
+  renderBoard();
+  renderArrows();
+});
+
+document.addEventListener('pointercancel', () => {
+  rdrag = null;
+  renderArrows();
+});
+
 $('result').addEventListener('click', () => ($('result').hidden = true));
 
 $('play').addEventListener('click', togglePlay);
@@ -968,6 +1076,7 @@ $('new').addEventListener('click', async () => {
   }));
   if (!proceed) return;
   record = [];
+  clearMarks();
   goTo(0);
 });
 

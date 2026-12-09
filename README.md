@@ -21,7 +21,8 @@ https://seanryou12-bot.github.io/chesstutor/
 4. 상대 차례에는 위쪽의 상대 기물을 직접 옮깁니다.
 5. 기물은 이동할 때 부드럽게 미끄러집니다(나이트는 살짝 뜨며 넘어감). "기물 애니메이션"에서 선택 안함/느림/보통/빠름을 고르며, 선택은 저장됩니다.
 6. 폰이 끝까지 가면 퀸·룩·비숍·나이트 그림 4개가 2x2로 나옵니다.
-7. 각 진영 옆에 그 편이 잡은 기물이 표시되고, 기물 점수가 앞선 쪽에 `+3`처럼 차이가 나옵니다.
+7. 각 진영 옆에 그 편이 잡은 기물이 표시되고, 기물 점수가 앞선 쪽에 `+3`처럼 차이가 나옵니다. 폰이 승진했다면 "승진" 칸에 승진한 기물이 따로 표시됩니다.
+8. 체스판 옆에 오프닝 이름(ECO 코드 포함)이 나옵니다. 수가 진행되면 `Queen's Gambit` → `Queen's Gambit Accepted`처럼 이름이 구체적으로 바뀌며, 수순이 달라도 같은 포지션이면 같은 이름으로 인식합니다. 저장하는 PGN에도 ECO와 오프닝 이름이 들어갑니다.
 
 기물은 클릭 두 번(기물 → 목적지) 또는 끌어다 놓기로 옮깁니다. 잘못 입력했으면 "한 수 무르기"를 누릅니다.
 
@@ -37,3 +38,4 @@ ELO 값은 근사치입니다. Stockfish의 내장 레벨 제한은 기물을 �
 
 - `vendor/stockfish-*`: [Stockfish.js](https://github.com/nmrugg/stockfish.js), GPLv3
 - `vendor/chess.js`: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause
+- `vendor/openings.json`: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. `node tools/build-openings.mjs`로 다시 만들 수 있습니다.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>체스 도우미</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <main>
@@ -61,6 +61,10 @@
       </label>
 
       <div id="status"></div>
+      <div id="opening" aria-live="polite">
+        <small>오프닝</small>
+        <span id="opening-name">-</span>
+      </div>
       <div id="hint" aria-live="polite"></div>
       <div id="best" aria-live="polite"></div>
 
@@ -96,6 +100,15 @@
     </aside>
   </main>
 
+  <dialog id="confirm">
+    <p id="confirm-title"></p>
+    <p id="confirm-detail"></p>
+    <form method="dialog" class="confirm-buttons">
+      <button value="cancel" autofocus>취소</button>
+      <button value="ok" id="confirm-ok" class="primary">확인</button>
+    </form>
+  </dialog>
+
   <dialog id="promotion">
     <p>승격할 기물을 고르세요</p>
     <form method="dialog" class="promo-grid">
@@ -106,6 +119,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

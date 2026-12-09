@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=5';
+import { Engine } from './engine.js?v=6';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -23,6 +23,7 @@ let selected = null; // 선택한 칸
 let hint = null; // 레벨 추천 수 (chess.js move 객체)
 let best = null; // 최선의 수 (chess.js move 객체)
 let playTimer = null; // 자동 재생 중이면 타이머
+let openings = {}; // 포지션 -> [ECO, 이름] (vendor/openings.json)
 let animSpeed = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let dropPoint = null; // 끌어서 놓은 화면 좌표 (이 위치에서 칸으로 미끄러진다)
 
@@ -301,47 +302,85 @@ function statusText() {
   return `${who} (${side})${game.inCheck() ? ' - 체크!' : ''}`;
 }
 
-// 각 진영에 그 편이 잡은 기물과 기물 점수 우세를 표시한다
+const ORDER = 'qrbnp'; // 잡은 기물을 표시하는 순서
+
+// 각 진영에 그 편이 잡은 기물, 승진한 기물, 기물 점수 우세를 표시한다
 function renderCaptures() {
-  const count = { w: {}, b: {} };
-  for (const row of game.board()) {
-    for (const piece of row) if (piece) count[piece.color][piece.type] = (count[piece.color][piece.type] ?? 0) + 1;
+  const captured = { w: [], b: [] }; // 그 색이 잡은 기물 종류
+  const promoted = { w: [], b: [] }; // 그 색이 승진해서 얻은 기물 종류
+  for (const move of game.history({ verbose: true })) {
+    if (move.captured) captured[move.color].push(move.captured);
+    if (move.promotion) promoted[move.color].push(move.promotion);
   }
   const points = { w: 0, b: 0 };
-  for (const color of ['w', 'b']) {
-    for (const [type, value] of Object.entries(VALUES)) points[color] += (count[color][type] ?? 0) * value;
+  for (const row of game.board()) {
+    for (const piece of row) if (piece) points[piece.color] += VALUES[piece.type] ?? 0;
   }
+
+  const strip = (types, pieceColor, className, title = '') => {
+    const el = document.createElement('span');
+    el.className = `captured ${className}`;
+    if (title) el.append(Object.assign(document.createElement('small'), { textContent: title }));
+    for (const type of types) {
+      const piece = document.createElement('span');
+      piece.className = `piece ${pieceColor}`;
+      piece.textContent = GLYPHS[type] + '\uFE0E';
+      el.append(piece);
+    }
+    return el;
+  };
 
   const show = (id, color, name) => {
     const victim = color === 'w' ? 'b' : 'w'; // color가 잡은 기물은 상대 색
-    const strip = document.createElement('span');
-    strip.className = 'captured';
-    for (const type of Object.keys(START_COUNT)) {
-      const missing = Math.max(0, START_COUNT[type] - (count[victim][type] ?? 0));
-      for (let i = 0; i < missing; i++) {
-        const piece = document.createElement('span');
-        piece.className = `piece ${victim}`;
-        piece.textContent = GLYPHS[type] + '\uFE0E';
-        strip.append(piece);
-      }
-    }
     const lead = document.createElement('span');
     lead.className = 'lead';
     lead.textContent = points[color] > points[victim] ? `+${points[color] - points[victim]}` : '';
     const label = document.createElement('span');
     label.textContent = name;
-    $(id).replaceChildren(label, strip, lead);
+    const taken = [...captured[color]].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+    $(id).replaceChildren(
+      label,
+      strip(taken, victim, 'taken'),
+      ...(promoted[color].length ? [strip(promoted[color], color, 'promoted', '승진')] : []), // 승진이 있을 때만
+      lead,
+    );
   };
   const opponent = myColor === 'w' ? 'b' : 'w';
   show('top-label', opponent, `상대 (${opponent === 'w' ? '백' : '흑'})`);
   show('bottom-label', myColor, `나 (${myColor === 'w' ? '백' : '흑'})`);
 }
 
+// ---------- 오프닝 ----------
+const positionKey = (fen) => fen.split(' ').slice(0, 4).join(' '); // 수 번호를 뺀 포지션
+
+// 지금까지 나온 포지션 중 가장 최근에 오프닝으로 등록된 것. 이름이 계속 구체적으로 바뀐다
+function findOpening(moves) {
+  for (let i = moves.length - 1; i >= 0; i--) {
+    const hit = openings[positionKey(moves[i].after)];
+    if (hit) return { eco: hit[0], name: hit[1] };
+  }
+  return null;
+}
+
+function renderOpening() {
+  const opening = findOpening(game.history({ verbose: true }));
+  $('opening-name').textContent = opening ? `${opening.eco} · ${opening.name}` : '-';
+}
+
+fetch('vendor/openings.json?v=6')
+  .then((response) => response.json())
+  .then((data) => {
+    openings = data;
+    renderOpening();
+  })
+  .catch(() => {}); // 없어도 앱은 동작한다
+
 function render() {
   renderBoard();
   renderArrows();
   renderMoves();
   renderResult();
+  renderOpening();
   $('status').textContent = statusText();
   $('elo-value').textContent = $('elo').value;
   $('anim').value = animSpeed;
@@ -419,6 +458,19 @@ function refresh() {
 }
 
 // ---------- 수 두기 ----------
+// 브라우저 기본 confirm() 대신 쓰는 확인 창. 확인하면 true
+function confirmDialog({ title, detail = '', ok = '확인' }) {
+  const dialog = $('confirm');
+  $('confirm-title').textContent = title;
+  $('confirm-detail').textContent = detail;
+  $('confirm-ok').textContent = ok;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+  });
+}
+
 function askPromotion(color) {
   const dialog = $('promotion');
   for (const button of dialog.querySelectorAll('button')) {
@@ -445,7 +497,12 @@ async function tryMove(from, to) {
   // 지난 국면에서 기보와 다른 수를 두면 그 뒤의 기보가 바뀐다
   if (record[ply] !== move.san) {
     const lost = record.length - ply;
-    if (lost > 0 && !confirm(`이 수를 두면 뒤의 기보 ${lost}수가 지워집니다. 계속할까요?`)) return false;
+    const proceed = lost === 0 || (await confirmDialog({
+      title: `이후 기보 ${lost}수가 지워집니다`,
+      detail: '지난 국면에서 다른 수를 두면 뒤의 기록이 새 수로 바뀝니다.',
+      ok: '계속',
+    }));
+    if (!proceed) return false;
     record = [...record.slice(0, ply), move.san];
   }
   goTo(ply + 1);
@@ -543,7 +600,7 @@ $('prev').addEventListener('click', () => goTo(ply - 1));
 $('next').addEventListener('click', () => goTo(ply + 1));
 $('last').addEventListener('click', () => goTo(record.length));
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input') || $('promotion').open) return;
+  if (e.target.matches('input') || $('promotion').open || $('confirm').open) return;
   if (e.key === 'ArrowLeft') goTo(ply - 1);
   if (e.key === 'ArrowRight') goTo(ply + 1);
 });
@@ -554,8 +611,13 @@ $('undo').addEventListener('click', () => {
   goTo(record.length, false, before);
 });
 
-$('new').addEventListener('click', () => {
-  if (record.length && !confirm('현재 기보를 지우고 새 게임을 시작할까요?')) return;
+$('new').addEventListener('click', async () => {
+  const proceed = record.length === 0 || (await confirmDialog({
+    title: '새 게임을 시작할까요?',
+    detail: `현재 기보 ${record.length}수가 지워집니다.`,
+    ok: '새 게임',
+  }));
+  if (!proceed) return;
   record = [];
   goTo(0);
 });
@@ -568,6 +630,11 @@ function pgnText() {
   full.setHeader('White', myColor === 'w' ? 'Me' : 'Opponent');
   full.setHeader('Black', myColor === 'b' ? 'Me' : 'Opponent');
   full.setHeader('Result', result);
+  const opening = findOpening(full.history({ verbose: true }));
+  if (opening) {
+    full.setHeader('ECO', opening.eco);
+    full.setHeader('Opening', opening.name);
+  }
   return full.pgn();
 }
 

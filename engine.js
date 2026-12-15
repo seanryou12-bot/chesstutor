@@ -83,9 +83,10 @@ export class Engine {
 }
 
 // 최선보다 얼마나 나쁜 수까지 허용할지(센티폰).
-// 600은 2.5폰, 1200은 1.5폰, 2000은 0.25폰, 2400 이상은 0(항상 최선의 수).
+// 50은 2.8폰(게다가 아래 무작위 실수), 600은 2.5폰, 1200은 1.5폰, 2000은 0.25폰, 2400 이상은 0(항상 최선의 수).
 // 기물 하나(약 300)를 공짜로 주는 수는 어느 레벨에서도 후보에서 빠진다.
 export function allowedLoss(elo) {
+  if (elo <= 600) return 250 + ((600 - Math.max(elo, 50)) / 550) * 30; // 50이면 2.8폰
   if (elo <= 1200) return 150 + ((1200 - Math.max(elo, 600)) / 600) * 100;
   if (elo <= 2000) return 150 - ((elo - 1200) / 800) * 125;
   return Math.max(0, 25 - ((elo - 2000) / 400) * 25);
@@ -96,6 +97,10 @@ export function pickMove(candidates, elo) {
   const window = allowedLoss(elo);
   const top = Math.max(...candidates.map((c) => c.score));
   if (window <= 0) return candidates.find((c) => c.score === top).move;
+  // 600 미만은 후보 중 아무 수나 두는 실수가 섞인다 (50이면 60%, 600이면 0%)
+  if (elo < 600 && Math.random() < ((600 - Math.max(elo, 50)) / 550) * 0.6) {
+    return candidates[Math.floor(Math.random() * candidates.length)].move;
+  }
   const pool = candidates
     .filter((c) => top - c.score <= window)
     .map((c) => ({ ...c, weight: Math.exp((c.score - top) / (window / 2)) }));

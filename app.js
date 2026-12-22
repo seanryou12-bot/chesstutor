@@ -1,10 +1,26 @@
 import { Chess } from './vendor/chess.js';
 import { Engine } from './engine.js?v=16';
+import { SOUNDS, playSound, previewSound } from './sound.js?v=17';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
 // U+FE0E: 기호를 이모지가 아닌 글자 모양으로 표시
-const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const FILLED = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const OUTLINE = { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' };
+const SHAPES = { k: '✚', q: '★', r: '■', b: '◆', n: '▲', p: '●' };
+const HANJA = { w: { k: '王', q: '后', r: '車', b: '象', n: '馬', p: '兵' }, b: { k: '王', q: '后', r: '車', b: '象', n: '馬', p: '卒' } };
+// 기물 세트. 색과 글꼴은 style.css의 [data-pieces]가 정한다
+const SETS = {
+  classic: { name: '기본', text: (t) => FILLED[t] },
+  outline: { name: '외곽선', text: (t, c) => (c === 'w' ? OUTLINE[t] : FILLED[t]) },
+  gold: { name: '금색·남색', text: (t) => FILLED[t] },
+  neon: { name: '네온', text: (t) => FILLED[t] },
+  shapes: { name: '도형', text: (t) => SHAPES[t] },
+  letters: { name: '글자', text: (t) => t.toUpperCase() },
+  hanja: { name: '한자', text: (t, c) => HANJA[c][t] },
+};
+const BOARDS = { brown: '갈색', blue: '푸른색', red: '붉은색', green: '녹색', gray: '회색', purple: '보라색', night: '밤색' };
+const pieceText = (type, color, set = pieceSet) => SETS[set].text(type, color) + '\uFE0E';
 const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const START_COUNT = { q: 1, r: 2, b: 2, n: 2, p: 8 }; // 잡힌 기물을 표시하는 순서이기도 하다
 const SPEEDS = { off: 0, slow: 600, normal: 300, fast: 150 }; // 기물 이동 시간 (ms)
@@ -23,6 +39,10 @@ let keepMarks = false; // 수가 넘어가도 우클릭 표시를 유지
 let hintOn = false; // 대전 모드에서 힌트(최선의 수)를 보여 주는 중
 let bookmarksOpen = false;
 const marks = { squares: new Set(), arrows: [] }; // 우클릭으로 그린 표시
+let soundName = 'off';
+let volume = 70;
+let boardTheme = 'brown';
+let pieceSet = 'classic';
 let mode = 'assist'; // 'assist': 체스 도우미, 'play': 컴퓨터 대전
 let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (vendor/opening-stats.json)
 // 대전 모드에서는 내 차례에만 내 기물을 움직일 수 있다
@@ -59,7 +79,13 @@ function goTo(n, keepPlaying = false, source = record) {
   refresh();
   if (Math.abs(ply - old) !== 1) return; // 한 수씩 움직일 때만 애니메이션
   const move = replay(new Chess(), source.slice(0, Math.max(ply, old))).history({ verbose: true }).at(-1);
+  if (move && ply > old) playMoveSound(move);
   if (move) animateMove(move, ply < old, point);
+}
+
+function playMoveSound(move) {
+  const kind = move.san.endsWith('#') ? 'end' : move.san.endsWith('+') ? 'check' : move.captured ? 'capture' : 'move';
+  playSound(soundName, kind, volume / 100);
 }
 
 // ---------- 애니메이션 ----------
@@ -108,7 +134,7 @@ function animateMove(move, reverse, point) {
       // 잡힌 기물은 잡는 기물이 도착할 때까지 남아 있다가 사라진다
       const victim = document.createElement('span');
       victim.className = `piece victim ${move.color === 'w' ? 'b' : 'w'}`;
-      victim.textContent = GLYPHS[move.captured] + '\uFE0E';
+      victim.textContent = pieceText(move.captured, move.color === 'w' ? 'b' : 'w');
       square.append(victim);
       const fade = victim.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration });
       fade.onfinish = fade.oncancel = () => victim.remove();
@@ -145,7 +171,7 @@ function togglePlay() {
 // ---------- 저장 / 복원 ----------
 function save() {
   const pgn = replay(new Chess(), record).pgn();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, keepMarks, elo: $('elo').value, anim: animSpeed }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, keepMarks, elo: $('elo').value, anim: animSpeed, sound: soundName, volume, board: boardTheme, pieces: pieceSet }));
 }
 
 function restore() {
@@ -154,6 +180,10 @@ function restore() {
     if (!data) return;
     myColor = data.color;
     keepMarks = !!data.keepMarks;
+    if (data.sound in SOUNDS) soundName = data.sound;
+    if (Number.isFinite(data.volume)) volume = data.volume;
+    if (data.board in BOARDS) boardTheme = data.board;
+    if (data.pieces in SETS) pieceSet = data.pieces;
     if (data.mode === 'play' || data.mode === 'assist') mode = data.mode;
     $('elo').value = data.elo;
     if (data.anim in SPEEDS) animSpeed = data.anim;
@@ -203,7 +233,7 @@ function renderBoard() {
     if (piece) {
       const span = document.createElement('span');
       span.className = `piece ${piece.color}`;
-      span.textContent = GLYPHS[piece.type] + '︎';
+      span.textContent = pieceText(piece.type, piece.color);
       el.append(span);
       el.classList.toggle('movable', piece.color === game.turn() && humanTurn());
     }
@@ -357,7 +387,7 @@ function renderCaptures() {
     for (const type of types) {
       const piece = document.createElement('span');
       piece.className = `piece ${pieceColor}`;
-      piece.textContent = GLYPHS[type] + '\uFE0E';
+      piece.textContent = pieceText(type, pieceColor);
       el.append(piece);
     }
     return el;
@@ -697,7 +727,13 @@ $('follow-show').addEventListener('click', async () => {
   goTo(record.length);
 });
 
+function applyLook() {
+  document.body.dataset.board = boardTheme;
+  document.body.dataset.pieces = pieceSet;
+}
+
 function render() {
+  applyLook();
   renderBoard();
   renderArrows();
   renderMoves();
@@ -850,7 +886,7 @@ function askPromotion(color) {
   for (const button of dialog.querySelectorAll('button')) {
     const piece = button.querySelector('.piece');
     piece.className = `piece ${color}`;
-    piece.textContent = GLYPHS[button.value] + '\uFE0E';
+    piece.textContent = pieceText(button.value, color);
   }
   dialog.returnValue = '';
   dialog.showModal();
@@ -905,7 +941,7 @@ function startGhost() {
   const square = boardEl.querySelector(`[data-square=${drag.from}]`);
   const piece = square.querySelector('.piece');
   const ghost = piece.cloneNode(true);
-  const { fontFamily, fontSize } = getComputedStyle(square);
+  const { fontFamily, fontSize } = getComputedStyle(piece); // 세트에 따라 기물 자체의 크기가 다르다
   Object.assign(ghost.style, { fontFamily, fontSize });
   ghost.classList.add('ghost');
   document.body.append(ghost);
@@ -971,6 +1007,74 @@ for (const radio of document.querySelectorAll('input[name=color]')) {
 }
 $('elo').addEventListener('input', () => ($('elo-value').textContent = $('elo').value));
 $('elo').addEventListener('change', refresh);
+// ---------- 설정 창 ----------
+function renderSettings() {
+  $('sound').value = soundName;
+  $('volume').value = volume;
+  $('anim').value = animSpeed;
+  $('board-choices').replaceChildren(
+    ...Object.entries(BOARDS).map(([key, label]) => {
+      const button = choiceButton(label, boardTheme === key, () => {
+        boardTheme = key;
+        save();
+        render();
+        renderSettings();
+      });
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.dataset.board = key;
+      swatch.append(...Array.from({ length: 8 }, () => document.createElement('i')));
+      button.prepend(swatch);
+      return button;
+    }),
+  );
+  $('piece-choices').replaceChildren(
+    ...Object.entries(SETS).map(([key, set]) => {
+      const button = choiceButton(set.name, pieceSet === key, () => {
+        pieceSet = key;
+        save();
+        render();
+        renderSettings();
+      });
+      const preview = document.createElement('span');
+      preview.className = 'preview';
+      preview.dataset.pieces = key;
+      for (const [color, type] of [['w', 'n'], ['b', 'q']]) {
+        const piece = document.createElement('span');
+        piece.className = `piece ${color}`;
+        piece.textContent = pieceText(type, color, key);
+        preview.append(piece);
+      }
+      button.prepend(preview);
+      return button;
+    }),
+  );
+}
+
+function choiceButton(label, pressed, onClick) {
+  const button = document.createElement('button');
+  button.append(label);
+  button.setAttribute('aria-pressed', pressed);
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+$('sound').replaceChildren(...Object.entries(SOUNDS).map(([key, label]) => new Option(label, key)));
+$('sound').addEventListener('change', () => {
+  soundName = $('sound').value;
+  save();
+  previewSound(soundName, volume / 100);
+});
+$('volume').addEventListener('input', () => (volume = Number($('volume').value)));
+$('volume').addEventListener('change', () => {
+  save();
+  previewSound(soundName, volume / 100);
+});
+$('open-settings').addEventListener('click', () => {
+  renderSettings();
+  $('settings').showModal();
+});
+
 $('anim').addEventListener('change', () => {
   animSpeed = $('anim').value;
   save();
@@ -1050,7 +1154,7 @@ $('prev').addEventListener('click', () => goTo(ply - 1));
 $('next').addEventListener('click', () => goTo(ply + 1));
 $('last').addEventListener('click', () => goTo(record.length));
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input') || $('promotion').open || $('confirm').open) return;
+  if (e.target.matches('input') || $('promotion').open || $('confirm').open || $('settings').open) return;
   if (e.key === 'ArrowLeft') goTo(ply - 1);
   if (e.key === 'ArrowRight') goTo(ply + 1);
 });

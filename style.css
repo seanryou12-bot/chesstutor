@@ -1,5 +1,14 @@
 * { box-sizing: border-box; }
 
+/* 판 색: 설정에서 고른다. body의 data-board 속성으로 바뀐다 */
+:root, [data-board="brown"] { --light: #f0d9b5; --dark: #b58863; --coord: #5c3d24; }
+[data-board="blue"] { --light: #dee3e6; --dark: #8ca2ad; --coord: #3d5260; }
+[data-board="red"] { --light: #f1d9d0; --dark: #b4534e; --coord: #6b2420; }
+[data-board="green"] { --light: #eeeed2; --dark: #769656; --coord: #3f5a2c; }
+[data-board="gray"] { --light: #e4e4e4; --dark: #8b8b8b; --coord: #444; }
+[data-board="purple"] { --light: #e6dcef; --dark: #8f78b0; --coord: #4b3a66; }
+[data-board="night"] { --light: #6f7c8c; --dark: #3a4452; --coord: #c8d0da; }
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -35,13 +44,13 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
   place-items: center;
   border: 0;
   padding: 0;
-  background: #f0d9b5;
+  background: var(--light);
   cursor: pointer;
   font-family: "Segoe UI Symbol", "Noto Sans Symbols2", "DejaVu Sans", sans-serif;
   font-size: calc(var(--size) / 8 * 0.74);
   line-height: 1;
 }
-.square.dark { background: #b58863; }
+.square.dark { background: var(--dark); }
 .square.last { box-shadow: inset 0 0 0 100px rgba(255, 235, 60, 0.4); }
 .square.selected { box-shadow: inset 0 0 0 100px rgba(40, 130, 60, 0.5); }
 .square.check { background: #e5645a; }
@@ -59,6 +68,38 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
   background: none;
   border: 5px solid rgba(20, 80, 30, 0.45);
 }
+
+/* 기물 세트: body의 data-pieces 속성으로 바뀐다. 글꼴과 색만 다르고 글자는 app.js의 SETS가 정한다 */
+:root { --piece-font: "Segoe UI Symbol", "Noto Sans Symbols2", "DejaVu Sans", sans-serif; }
+[data-pieces="letters"], [data-pieces="hanja"] { --piece-font: "Segoe UI", "Malgun Gothic", "Microsoft YaHei", sans-serif; }
+.square, .captured .piece, .promo-grid .piece { font-family: var(--piece-font); }
+
+[data-pieces="outline"] .piece.w { color: #1b1b1b; text-shadow: 0 0 1px rgba(255, 255, 255, 0.9); }
+[data-pieces="outline"] .piece.b { color: #1b1b1b; text-shadow: 0 0 1px rgba(255, 255, 255, 0.5); }
+[data-pieces="gold"] .piece.w { color: #f6c744; text-shadow: 0 0 2px #4a3500, 0 0 2px #4a3500, 0 1px 1px #000; }
+[data-pieces="gold"] .piece.b { color: #1c3f86; text-shadow: 0 0 2px rgba(255, 255, 255, 0.85), 0 0 1px #fff; }
+[data-pieces="neon"] .piece.w { color: #6ff7ff; text-shadow: 0 0 3px #00232b, 0 0 8px #14c9d6; }
+[data-pieces="neon"] .piece.b { color: #ff5fdc; text-shadow: 0 0 3px #2b0023, 0 0 8px #d61aa8; }
+[data-pieces="neon"] .captured { background: #2b2b38; }
+[data-pieces="shapes"] .piece { font-size: 0.82em; }
+
+/* 글자·한자 세트: 원판 위에 글자를 얹는다. 원은 글자 크기(em)에 맞춰 그린다 */
+[data-pieces="letters"] .piece, [data-pieces="hanja"] .piece {
+  display: grid;
+  place-items: center;
+  min-width: 1.5em;
+  min-height: 1.5em;
+  font-size: 0.6em;
+  font-weight: 700;
+  text-shadow: none;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 1.5em 1.5em;
+}
+[data-pieces="letters"] .piece.w { color: #222; background-image: radial-gradient(circle, #fdfdfd 0 62%, #333 64% 70%, transparent 72%); }
+[data-pieces="letters"] .piece.b { color: #eee; background-image: radial-gradient(circle, #2a2a2a 0 62%, #000 64% 70%, transparent 72%); }
+[data-pieces="hanja"] .piece.w { color: #b3261e; background-image: radial-gradient(circle, #fbeed2 0 62%, #a33 64% 70%, transparent 72%); }
+[data-pieces="hanja"] .piece.b { color: #f0d9a0; background-image: radial-gradient(circle, #2a2622 0 62%, #000 64% 70%, transparent 72%); }
 
 .piece.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 1px #000; }
 .piece.b { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, 0.5); }
@@ -89,7 +130,7 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
 #result span { font-size: calc(var(--size) / 18); }
 #result small { color: #bbb; }
 
-.coord { position: absolute; font: 600 11px "Segoe UI", sans-serif; color: #5c3d24; pointer-events: none; }
+.coord { position: absolute; font: 600 11px "Segoe UI", sans-serif; color: var(--coord); pointer-events: none; }
 .coord.rank { top: 2px; left: 3px; }
 .coord.file { bottom: 1px; right: 3px; }
 
@@ -106,6 +147,28 @@ main { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; justify-content
 aside.record { width: 240px; }
 aside { width: 300px; display: flex; flex-direction: column; gap: 9px; }
 h1 { margin: 0; font-size: 22px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#open-settings:not(.square) { padding: 6px 12px; font-size: 13px; }
+
+#settings { width: min(480px, 94vw); }
+#settings h3 { margin: 0 0 12px; font-size: 18px; }
+#settings h4 { margin: 0 0 6px; font-size: 13px; color: #bbb; font-weight: 600; }
+.setting { margin-bottom: 14px; }
+.setting select { width: 100%; }
+.inline { display: flex; gap: 12px; align-items: center; }
+.inline select { flex: 1; }
+.volume { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.volume input { width: 100px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.choices button:not(.square) { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; font-size: 12px; border: 2px solid transparent; }
+.choices button[aria-pressed="true"]:not(.square) { border-color: #3a82da; background: #3b4a5e; }
+.swatch { display: grid; grid-template-columns: repeat(4, 1fr); width: 64px; height: 32px; border-radius: 4px; overflow: hidden; }
+.swatch i { background: var(--dark); }
+.swatch i:nth-child(1), .swatch i:nth-child(3), .swatch i:nth-child(6), .swatch i:nth-child(8) { background: var(--light); }
+.preview { display: flex; align-items: center; justify-content: center; width: 72px; height: 40px; border-radius: 4px; background: var(--light); font-size: 30px; line-height: 1; font-family: var(--piece-font); }
+.settings-close { margin-top: 4px; text-align: right; }
+.settings-close button:not(.square) { padding: 8px 22px; }
+.settings-close .primary:not(.square) { background: #2b6fc2; }
 h2 { margin: 4px 0 -4px; font-size: 15px; color: #bbb; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .colors { display: flex; gap: 20px; }
@@ -242,7 +305,7 @@ select {
   font: inherit;
   cursor: pointer;
 }
-.promo-grid button:not(.square):hover { background: #f0d9b5; }
+.promo-grid button:not(.square):hover { background: var(--light); }
 .promo-grid .piece { font-size: 56px; line-height: 64px; font-family: "Segoe UI Symbol", "Noto Sans Symbols2", "DejaVu Sans", sans-serif; }
 dialog p { margin: 0 0 10px; text-align: center; }
 td:first-child { width: 48px; padding-left: 10px; color: #888; }

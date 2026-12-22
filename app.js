@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=16';
+import { Engine } from './engine.js?v=18';
 import { SOUNDS, playSound, previewSound } from './sound.js?v=17';
 
 const STORAGE_KEY = 'chesstutor';

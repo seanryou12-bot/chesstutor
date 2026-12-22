@@ -2,7 +2,7 @@
 const THINK_MS = 800; // 레벨 추천 분석 시간
 const BEST_MS = 1500; // 최대 강도 분석 시간
 const CANDIDATES = 8; // 레벨 추천에서 비교할 후보 수
-const WEAK_CANDIDATES = 24; // 1200 미만은 블런더도 후보에 들어가도록 거의 모든 수를 비교한다
+const WEAK_CANDIDATES = 60; // 1200 미만은 블런더도 후보에 들어가도록 모든 수를 비교한다
 
 export class Engine {
   constructor() {
@@ -84,10 +84,10 @@ export class Engine {
 }
 
 // 최선보다 얼마나 나쁜 수까지 허용할지(센티폰).
-// 50은 5폰(게다가 아래 무작위 블런더), 600은 2.5폰, 1200은 1.5폰, 2000은 0.25폰, 2400 이상은 0(항상 최선의 수).
+// 50은 8폰(게다가 아래 무작위 블런더), 600은 2.5폰, 1200은 1.5폰, 2000은 0.25폰, 2400 이상은 0(항상 최선의 수).
 // 기물 하나(약 300)를 공짜로 주는 수는 어느 레벨에서도 후보에서 빠진다.
 export function allowedLoss(elo) {
-  if (elo <= 600) return 250 + ((600 - Math.max(elo, 50)) / 550) * 250; // 50이면 5폰
+  if (elo <= 600) return 250 + ((600 - Math.max(elo, 50)) / 550) * 550; // 50이면 8폰
   if (elo <= 1200) return 150 + ((1200 - Math.max(elo, 600)) / 600) * 100;
   if (elo <= 2000) return 150 - ((elo - 1200) / 800) * 125;
   return Math.max(0, 25 - ((elo - 2000) / 400) * 25);
@@ -98,8 +98,8 @@ export function pickMove(candidates, elo) {
   const window = allowedLoss(elo);
   const top = Math.max(...candidates.map((c) => c.score));
   if (window <= 0) return candidates.find((c) => c.score === top).move;
-  // 1200 미만은 후보 중 아무 수나 두는 블런더가 섞인다 (50이면 60%, 600이면 31%, 900이면 16%, 1200이면 0%)
-  if (elo < 1200 && Math.random() < ((1200 - Math.max(elo, 50)) / 1150) * 0.6) {
+  // 1200 미만은 합법 수 중 아무 수나 두는 블런더가 섞인다 (50이면 95%, 600이면 49%, 900이면 25%, 1200이면 0%)
+  if (elo < 1200 && Math.random() < ((1200 - Math.max(elo, 50)) / 1150) * 0.95) {
     return candidates[Math.floor(Math.random() * candidates.length)].move;
   }
   const pool = candidates

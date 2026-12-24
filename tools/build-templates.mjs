@@ -75,7 +75,7 @@ try {
       const scale = Math.min(SIZE / img.width, SIZE / img.height);
       ctx.drawImage(img, 0, 0, img.width * scale, img.height * scale);
       const shape = normalize(maskOf(), SIZE, SIZE);
-      if (shape) out.push({ set: job.set, type: job.type, hex: toHex(shape.bits) });
+      if (shape) out.push({ set: job.set, type: job.type, hex: toHex(shape.bits), bw: shape.bw, bh: shape.bh });
     }
     // 앱의 기본 세트(글꼴 기호). 기물 둘레의 그림자·빛 번짐으로 실루엣이 굵어진 것도 함께 만든다
     const glyphs = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -91,7 +91,7 @@ try {
           if (halo) ctx.strokeText(ch + '\uFE0E', 20, 200);
           ctx.fillText(ch + '\uFE0E', 20, 200);
           const shape = normalize(maskOf(), SIZE, SIZE);
-          if (shape) out.push({ set: `glyph-${font}-${halo}`, type, hex: toHex(shape.bits) });
+          if (shape) out.push({ set: `glyph-${font}-${halo}`, type, hex: toHex(shape.bits), bw: shape.bw, bh: shape.bh });
         }
       }
     }

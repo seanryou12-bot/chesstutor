@@ -372,3 +372,27 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .editor-opts code { overflow-wrap: anywhere; color: #aaa; font-size: 11px; }
 .error { min-height: 1.2em; margin: 0; color: #ff8a7a; font-size: 13px; text-align: left; }
 .paste-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+
+.paste-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  background: #2b2b2b;
+  color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+.paste-toast button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #888;
+  background: #444;
+  color: #fff;
+  cursor: pointer;
+}

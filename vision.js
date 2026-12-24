@@ -240,7 +240,7 @@ export function analyzeCell(img, x, y, size) {
   for (let k = 0; k < mask.length; k++) if (dist[k] > threshold) mask[k] = 1;
   fillHoles(mask, w, h);
   const biggest = keepMainBlobs(mask, w, h);
-  if (biggest < w * h * 0.05) return { empty: true };
+  if (biggest < w * h * 0.05) return { empty: true, bg };
 
   // 색: 윤곽선을 빼고 안쪽 면의 밝기로 정한다 (흰 기물도 윤곽선은 어둡다)
   const r = Math.max(2, Math.round(w * 0.05));
@@ -270,7 +270,7 @@ export function analyzeCell(img, x, y, size) {
   if (lums.length < 20) lums = all;
   const lum = median(lums);
   const shape = normalize(mask, w, h);
-  return { empty: false, color: lum >= 128 ? 'w' : 'b', lum, shape, area: biggest / (w * h) };
+  return { empty: false, bg, color: lum >= 128 ? 'w' : 'b', lum, shape, area: biggest / (w * h) };
 }
 
 // ---------- 판 전체 읽기 ----------
@@ -297,9 +297,66 @@ function twoGroups(values) {
   return bestGap > 45 ? cut : 128;
 }
 
+// 마지막 수 표시(두 칸의 배경색이 다름)에서, 방금 둔 쪽의 색을 알아낸다. 알 수 없으면 null
+function lastMover(cells) {
+  const base = [[], []]; // 칸 색(홀짝)별 배경색들
+  for (const c of cells) base[(c.row + c.col) % 2].push(c.bg);
+  const mid = (list, k) => {
+    const v = list.map((b) => b[k]).sort((a, b) => a - b);
+    return v[v.length >> 1];
+  };
+  const ref = base.map((list) => [0, 1, 2].map((k) => mid(list, k)));
+  const marked = cells.filter((c) => Math.hypot(...c.bg.map((v, k) => v - ref[(c.row + c.col) % 2][k])) > 25);
+  if (marked.length !== 2) return null;
+  const withPiece = marked.filter((c) => c.scores);
+  return withPiece.length === 1 ? withPiece[0].color : null;
+}
+
+// 좌우 대칭이 얼마나 깨졌는지 (0 = 완전 대칭). 나이트만 크게 비대칭이다
+function asymmetry(bits) {
+  let both = 0;
+  let either = 0;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const p = bits[y * N + x];
+      const q = bits[y * N + (N - 1 - x)];
+      if (p && q) both++;
+      if (p || q) either++;
+    }
+  }
+  return either ? 1 - both / either : 0;
+}
+
+// 맨 위 20% 구간의 평균 너비 / 최대 너비. 킹은 십자가 끝이라 좁고, 퀸은 왕관이라 넓은 편이다
+function topWidth(bits) {
+  const widths = [];
+  for (let y = 0; y < N; y++) {
+    let c = 0;
+    for (let x = 0; x < N; x++) c += bits[y * N + x];
+    widths.push(c);
+  }
+  const rows = widths.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+  const y0 = rows[0];
+  const h = rows.at(-1) - y0 + 1;
+  const max = Math.max(...widths);
+  let sum = 0;
+  let n = 0;
+  for (let y = y0; y < y0 + h * 0.2; y++) {
+    sum += widths[y];
+    n++;
+  }
+  return n ? sum / n / max : 0;
+}
+
+const CAP = { k: 1, q: 1, r: 2, b: 2, n: 2, p: 8 }; // 색마다 보통 이 수 이하 (승진하면 늘 수 있어 약한 벌점만)
+
 // rect: { x, y, size } 판 전체. 결과는 화면 위에서 아래, 왼쪽에서 오른쪽 순서의 64칸:
 // { piece: 'wk' | null, confidence, shape(학습용 실루엣 비트) }
-// 체스 규칙으로 보정한다: 킹은 색마다 정확히 한 개, 폰은 첫째·마지막 줄에 없고 8개 이하
+//
+// 한 칸씩 모양을 맞춰 보면 낯선 기물 세트에서 틀리기 쉽다. 그래서
+//  1) 판 위에서 모양이 같은 기물끼리 묶고(같은 종류는 같은 모양이다),
+//  2) 묶음마다 하나의 종류를 정하되 체스 규칙을 함께 본다:
+//     색마다 킹 1개, 폰 8개 이하, 퀸 1개, 룩·비숍·나이트 2개 안팎, 폰은 첫째·마지막 줄에 없음.
 export function readBoard(img, rect, templates) {
   const cell = rect.size / 8;
   const cells = [];
@@ -307,48 +364,112 @@ export function readBoard(img, rect, templates) {
     for (let col = 0; col < 8; col++) {
       const a = analyzeCell(img, rect.x + col * cell, rect.y + row * cell, cell);
       if (a.empty || !a.shape) {
-        cells.push({ piece: null, confidence: 1 });
+        cells.push({ piece: null, confidence: 1, bg: a.bg, row, col });
         continue;
       }
       const c = classify(a.shape.bits, templates);
-      cells.push({ row, lum: a.lum, color: a.color, scores: c.scores, shape: a.shape.bits, type: c.type, confidence: c.score });
+      // 나이트는 좌우가 비대칭, 나머지는 대칭에 가깝다 (그림체와 상관없는 특징)
+      const asym = asymmetry(a.shape.bits);
+      const scores = { ...c.scores };
+      if (asym > 0.27) scores.n += 0.1;
+      else if (asym < 0.1) scores.n -= 0.15;
+      const top = topWidth(a.shape.bits);
+      scores.k += Math.max(-0.08, Math.min(0.08, (0.35 - top) * 0.2));
+      scores.q -= Math.max(-0.08, Math.min(0.08, (0.35 - top) * 0.2));
+      cells.push({ row, col, bg: a.bg, lum: a.lum, scores, shape: a.shape.bits });
     }
   }
-  // 백/흑 구분: 판 위 기물들의 밝기를 두 무리로 나눈다 (금색·나무색 세트도 백이 더 밝다)
-  const lums = cells.filter((c) => c.lum !== undefined).map((c) => c.lum);
-  const split = twoGroups(lums);
-  for (const c of cells) if (c.lum !== undefined) c.color = c.lum >= split ? 'w' : 'b';
+  const pieces = cells.filter((c) => c.scores);
 
-  const best = (scores, banned = []) => Object.entries(scores).filter(([t]) => !banned.includes(t)).sort((x, y) => y[1] - x[1])[0];
-  for (const color of ['w', 'b']) {
-    const mine = cells.filter((c) => c.color === color);
-    for (const c of mine) {
-      c.banned = [];
-      if (c.row === 0 || c.row === 7) c.banned.push('p');
-    }
-    // 킹은 "킹다움"이 가장 큰 칸 하나
-    if (mine.length) {
-      const king = mine.reduce((m, c) => {
-        const gain = (x) => x.scores.k - Math.max(...Object.entries(x.scores).filter(([t]) => t !== 'k').map(([, v]) => v));
-        return gain(c) > gain(m) ? c : m;
-      });
-      for (const c of mine) {
-        if (c === king) c.banned.push('q', 'r', 'b', 'n', 'p');
-        else c.banned.push('k');
+  // 백/흑 구분: 판 위 기물들의 밝기를 두 무리로 나눈다 (금색·나무색 세트도 백이 더 밝다)
+  const split = twoGroups(pieces.map((c) => c.lum));
+  for (const c of pieces) c.color = c.lum >= split ? 'w' : 'b';
+  // 어느 색이 아래쪽인지 (킹은 자기 쪽 끝줄 가까이 있는 경우가 많다는 약한 단서에 쓴다)
+  const meanRow = (color) => {
+    const list = pieces.filter((c) => c.color === color);
+    return list.length ? list.reduce((a, c) => a + c.row, 0) / list.length : 3.5;
+  };
+  const bottomColor = meanRow('w') >= meanRow('b') ? 'w' : 'b';
+  for (const c of pieces) c.home = c.color === bottomColor ? 7 - c.row : c.row; // 자기 쪽 끝줄까지의 거리
+
+  // 1) 모양이 같은 기물끼리 묶는다 (평균 연결, 겹침 0.85 이상)
+  let groups = pieces.map((c) => [c]);
+  const similarity = (g, h) => {
+    let sum = 0;
+    for (const x of g) for (const y of h) sum += iou(x.shape, y.shape);
+    return sum / (g.length * h.length);
+  };
+  for (;;) {
+    let bestPair = null;
+    let bestSim = 0.9;
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const sim = similarity(groups[i], groups[j]);
+        if (sim > bestSim) {
+          bestSim = sim;
+          bestPair = [i, j];
+        }
       }
     }
-    for (const c of mine) [c.type, c.confidence] = best(c.scores, c.banned);
-    // 폰이 8개를 넘으면 가장 폰 같지 않은 것부터 다른 기물로 바꾼다
-    const pawns = mine.filter((c) => c.type === 'p');
-    pawns
-      .sort((x, y) => x.scores.p - best(x.scores, [...x.banned, 'p'])[1] - (y.scores.p - best(y.scores, [...y.banned, 'p'])[1]))
-      .slice(0, Math.max(0, pawns.length - 8))
-      .forEach((c) => {
-        c.banned.push('p');
-        [c.type, c.confidence] = best(c.scores, c.banned);
-      });
+    if (!bestPair) break;
+    const [i, j] = bestPair;
+    groups[i] = groups[i].concat(groups[j]);
+    groups.splice(j, 1);
   }
-  return cells.map((c) => (c.piece === null ? { piece: null, confidence: 1 } : { piece: c.color + c.type, confidence: c.confidence, shape: c.shape }));
+
+  // 2) 묶음마다 종류 정하기: 모양 점수의 평균 + 체스 규칙 벌점이 가장 작은 조합 (한 묶음씩 바꿔 가며 개선)
+  const types = ['k', 'q', 'r', 'b', 'n', 'p'];
+  const mean = groups.map((g) => Object.fromEntries(types.map((t) => [t, g.reduce((a, c) => a + c.scores[t], 0) / g.length])));
+  const choice = mean.map((m) => types.reduce((best, t) => (m[t] > m[best] ? t : best)));
+  const cost = () => {
+    let total = 0;
+    const counts = { w: {}, b: {} };
+    groups.forEach((g, gi) => {
+      const t = choice[gi];
+      for (const c of g) {
+        total -= c.scores[t];
+        counts[c.color][t] = (counts[c.color][t] ?? 0) + 1;
+        if (t === 'p' && (c.row === 0 || c.row === 7)) total += 1.5;
+        if (t === 'k') total += 0.03 * c.home;
+      }
+    });
+    for (const color of ['w', 'b']) {
+      const any = pieces.some((c) => c.color === color);
+      for (const t of types) total += 0.6 * Math.max(0, (counts[color][t] ?? 0) - CAP[t]);
+      if (any) total += 2 * Math.abs((counts[color].k ?? 0) - 1);
+    }
+    return total;
+  };
+  let current = cost();
+  for (let round = 0; round < 20; round++) {
+    let improved = false;
+    for (let gi = 0; gi < groups.length; gi++) {
+      const keep = choice[gi];
+      let bestType = keep;
+      for (const t of types) {
+        if (t === keep) continue;
+        choice[gi] = t;
+        const c = cost();
+        if (c < current - 1e-9) {
+          current = c;
+          bestType = t;
+          improved = true;
+        }
+      }
+      choice[gi] = bestType;
+    }
+    if (!improved) break;
+  }
+  groups.forEach((g, gi) => {
+    for (const c of g) {
+      c.type = choice[gi];
+      c.confidence = c.scores[c.type];
+    }
+  });
+
+  const result = cells.map((c) => (c.scores ? { piece: c.color + c.type, confidence: c.confidence, shape: c.shape } : { piece: null, confidence: 1 }));
+  result.lastMover = lastMover(cells);
+  return result;
 }
 
 // ---------- 판 위치 찾기 ----------

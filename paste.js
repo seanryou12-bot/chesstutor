@@ -1,6 +1,6 @@
 // "체스판 붙여넣기": 스크린샷에서 포지션을 읽어 고칠 수 있는 판으로 보여 주고, 앱에 넘긴다.
 import { Chess } from './vendor/chess.js';
-import { detectBoard, readBoard, loadTemplates, toHex, fromHex, iou } from './vision.js?v=20';
+import { detectBoard, readBoard, loadTemplates, toHex, fromHex, iou } from './vision.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const FILES = 'abcdefgh';
@@ -27,7 +27,7 @@ export function initPaste({ pieceText, onUse }) {
 
   async function ensureTemplates() {
     if (templates) return;
-    const base = await (await fetch('vendor/piece-templates.json?v=20')).json();
+    const base = await (await fetch('vendor/piece-templates.json?v=21')).json();
     try {
       learned = JSON.parse(localStorage.getItem(LEARNED_KEY)) ?? [];
     } catch {
@@ -38,7 +38,7 @@ export function initPaste({ pieceText, onUse }) {
   }
 
   // ---------- 이미지 불러오기 ----------
-  async function loadImage(blob) {
+  async function loadImage(blob, auto = false) {
     try {
       await ensureTemplates();
       const bitmap = await createImageBitmap(blob);
@@ -54,9 +54,66 @@ export function initPaste({ pieceText, onUse }) {
       $('paste-stage').hidden = false;
       $('paste-status').textContent = found ? '판을 자동으로 찾았습니다. 어긋나면 모서리를 끌어 맞추세요.' : '판을 자동으로 찾지 못했습니다. 네모를 판에 맞춰 주세요.';
       drawStage();
+      if (auto) return autoApply(found);
     } catch (err) {
+      if (auto) open();
       $('paste-status').textContent = `이미지를 읽을 수 없습니다: ${err.message}`;
     }
+  }
+
+  // 붙여넣자마자: 판 찾기 → 인식 → 검사 → 문제없으면 곧바로 시작. 아니면 편집 창을 연다
+  function autoApply(found) {
+    if (!found) return openWith('판을 자동으로 찾지 못했습니다. 네모를 판에 맞춰 주세요.');
+    const { read, moverColor } = recognize();
+    const pieces = grid.filter(Boolean).length;
+    const turns = moverColor ? [moverColor === 'w' ? 'b' : 'w', moverColor] : [bottom, bottom === 'w' ? 'b' : 'w'];
+    let fen = null;
+    for (const turn of turns) {
+      document.querySelector(`input[name=ed-turn][value=${turn}]`).checked = true;
+      const candidate = buildFen();
+      if (!validate(candidate)) {
+        fen = candidate;
+        break;
+      }
+    }
+    const confident = pieces >= 2 && unsure.size <= Math.max(1, pieces * 0.08);
+    if (!fen || !confident) {
+      showEditor();
+      return openWith(fen ? '자신 없는 칸이 있어 확인이 필요합니다. 주황색 테두리 칸을 확인하세요.' : '인식 결과가 올바른 포지션이 아닙니다. 고쳐 주세요.', true);
+    }
+    const snapshot = { fen, color: bottom };
+    onUse({ ...snapshot, mode: 'assist' });
+    toast(`붙여넣은 포지션(${pieces}개 기물)으로 시작했습니다.`, [
+      ['수정', () => { showEditor(); openWith('필요하면 고친 뒤 아래 버튼으로 다시 시작하세요.', true); }],
+      ['포지션 지정으로', () => onUse({ ...snapshot, mode: 'play' })],
+    ]);
+  }
+
+  function openWith(text, withEditor = false) {
+    open();
+    $('paste-stage').hidden = false;
+    $('paste-editor').hidden = !withEditor;
+    $('paste-status').textContent = text;
+    drawStage();
+  }
+
+  function toast(text, actions) {
+    document.querySelector('.paste-toast')?.remove();
+    const box = document.createElement('div');
+    box.className = 'paste-toast';
+    box.setAttribute('role', 'status');
+    box.append(text);
+    for (const [label, fn] of actions) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        box.remove();
+        fn();
+      });
+      box.append(b);
+    }
+    document.body.append(box);
+    setTimeout(() => box.remove(), 12000);
   }
 
   const scaleOf = () => Math.min(480 / image.bitmap.width, 400 / image.bitmap.height, 1);
@@ -143,7 +200,7 @@ export function initPaste({ pieceText, onUse }) {
   canvas.addEventListener('pointerup', () => (dragging = null));
 
   // ---------- 인식 ----------
-  $('paste-recognize').addEventListener('click', () => {
+  function recognize() {
     const read = readBoard(image.data, rect, templates);
     const rows = { w: [], b: [] };
     read.forEach((c, i) => c.piece && rows[c.piece[0]].push(Math.floor(i / 8)));
@@ -161,6 +218,12 @@ export function initPaste({ pieceText, onUse }) {
       if (c.piece && c.confidence < 0.72) unsure.add(j);
     });
     initOptions(bottom);
+    const lm = read.lastMover;
+    return { read, moverColor: lm ? lm : null };
+  }
+
+  $('paste-recognize').addEventListener('click', () => {
+    recognize();
     $('paste-status').textContent = `${grid.filter(Boolean).length}개의 기물을 읽었습니다. 주황색 테두리는 자신 없는 칸이니 확인하세요.`;
     showEditor();
   });
@@ -403,7 +466,7 @@ export function initPaste({ pieceText, onUse }) {
     const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
     if (!item) return;
     e.preventDefault();
-    open();
-    loadImage(item.getAsFile());
+    if (dialog.open) loadImage(item.getAsFile());
+    else loadImage(item.getAsFile(), true);
   });
 }

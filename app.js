@@ -214,7 +214,31 @@ function squaresInViewOrder() {
   return myColor === 'w' ? squares : squares.reverse(); // 내 색이 항상 아래
 }
 
+let fallPly = -1; // 킹이 쓰러지는 애니메이션을 이미 보여 준 수
+
+const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+
+function resultBadge(kind) {
+  const el = document.createElement('span');
+  el.className = `badge ${kind}`;
+  if (kind === 'win') {
+    el.innerHTML = CROWN;
+    el.title = '승리';
+  } else if (kind === 'loss') {
+    el.innerHTML = '<span class="fallen-king">♚</span>';
+    el.title = '패배';
+  } else {
+    el.innerHTML = '<span class="half">½</span>';
+    el.title = '무승부';
+  }
+  return el;
+}
+
 function renderBoard() {
+  const over = game.isGameOver();
+  const mated = game.isCheckmate();
+  const animateFall = mated && fallPly !== ply && animSpeed !== 'off';
+  fallPly = mated ? ply : -1;
   const last = game.history({ verbose: true }).at(-1);
   const targets = selected ? game.moves({ square: selected, verbose: true }) : [];
 
@@ -238,7 +262,10 @@ function renderBoard() {
 
     if (piece) {
       const span = document.createElement('span');
-      span.className = `piece ${piece.color}`;
+      const fallen = mated && piece.type === 'k' && piece.color === game.turn();
+      span.className = `piece ${piece.color}${fallen ? (animateFall ? ' fallen falling' : ' fallen') : ''}`;
+      if (fallen && animateFall) span.style.setProperty('--fall-delay', `${SPEEDS[animSpeed]}ms`);
+      if (over && piece.type === 'k') el.append(resultBadge(!mated ? 'draw' : fallen ? 'loss' : 'win'));
       span.textContent = pieceText(piece.type, piece.color);
       el.append(span);
       el.classList.toggle('movable', piece.color === game.turn() && humanTurn());

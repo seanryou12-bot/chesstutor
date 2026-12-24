@@ -316,6 +316,7 @@ tr:nth-child(even) { background: #232220; }
 .buttons [hidden] { display: none; }
 #keep-marks[aria-pressed="true"]:not(.square) { background: #2b6fc2; }
 #hint-btn:not(.square) { background: #1f4a2a; }
+#setup-btn[aria-pressed="true"]:not(.square) { background: #b36b00; }
 #hint-btn:hover:not(:disabled):not(.square) { background: #2a6338; }
 
 /* 우클릭으로 표시한 칸. 기물 아래, 칸 배경 위에 깔린다 */

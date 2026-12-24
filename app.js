@@ -46,7 +46,8 @@ let pieceSet = 'classic';
 let mode = 'assist'; // 'assist': 체스 도우미, 'play': 컴퓨터 대전
 let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (vendor/opening-stats.json)
 // 대전 모드에서는 내 차례에만 내 기물을 움직일 수 있다
-const humanTurn = () => mode !== 'play' || game.turn() === myColor;
+let setup = false; // 포지션 지정 중: 컴퓨터는 두지 않고, 양쪽 수를 직접 둔다
+const humanTurn = () => mode !== 'play' || setup || game.turn() === myColor;
 const foeName = () => (mode === 'play' ? '컴퓨터' : '상대');
 let selected = null; // 선택한 칸
 let book = null; // 따라 두는 오프닝의 다음 수 (보라색 화살표)
@@ -361,6 +362,7 @@ function statusText() {
   const side = game.turn() === 'w' ? '백' : '흑';
   const result = gameResult();
   if (result) return `${result.title} (${result.detail})`;
+  if (mode === 'play' && setup) return `포지션 지정 중 · ${side} 차례 (양쪽 수를 직접 두세요)`;
   const who = game.turn() === myColor ? '내 차례' : `${foeName()} 차례`;
   return `${who} (${side})${game.inCheck() ? ' - 체크!' : ''}`;
 }
@@ -749,6 +751,9 @@ function render() {
   $('hint').hidden = mode === 'play';
   $('best').hidden = mode === 'play' && !hintOn;
   $('hint-btn').hidden = mode !== 'play';
+  $('setup-btn').hidden = mode !== 'play';
+  $('setup-btn').textContent = `포지션 지정: ${setup ? '켜짐' : '꺼짐'}`;
+  $('setup-btn').setAttribute('aria-pressed', setup);
   $('hint-btn').disabled = !humanTurn() || game.isGameOver();
   $('hint-btn').textContent = hintOn ? '힌트 숨기기' : '힌트';
   $('keep-marks').textContent = `표시 유지: ${keepMarks ? '켜짐' : '꺼짐'}`;
@@ -848,7 +853,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 컴퓨터 차례면 수를 둔다. 오프닝을 따라 두는 중이면 그 수순대로, 아니면 레벨에 맞는 수를 둔다
 async function computerMove() {
-  if (mode !== 'play' || game.isGameOver() || game.turn() === myColor || ply !== record.length) return;
+  if (mode !== 'play' || setup || game.isGameOver() || game.turn() === myColor || ply !== record.length) return;
   const fen = game.fen();
   let move = openingMove();
   if (move) {
@@ -995,6 +1000,7 @@ document.addEventListener('pointercancel', (e) => {
 for (const radio of document.querySelectorAll('input[name=mode]')) {
   radio.addEventListener('change', () => {
     mode = radio.value;
+    setup = false;
     refresh();
   });
 }
@@ -1080,6 +1086,11 @@ $('anim').addEventListener('change', () => {
   save();
 });
 
+$('setup-btn').addEventListener('click', () => {
+  setup = !setup;
+  refresh(); // 끄면 그 포지션부터 컴퓨터가 둔다
+});
+
 $('hint-btn').addEventListener('click', () => {
   hintOn = !hintOn;
   best = null;
@@ -1163,7 +1174,7 @@ $('undo').addEventListener('click', () => {
   const before = [...record];
   record.pop();
   // 대전 모드에서는 컴퓨터의 수까지 함께 물러서 내 차례로 돌아온다
-  if (mode === 'play' && record.length && replay(new Chess(), record).turn() !== myColor) record.pop();
+  if (mode === 'play' && !setup && record.length && replay(new Chess(), record).turn() !== myColor) record.pop();
   goTo(record.length, false, before);
 });
 

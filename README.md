@@ -37,6 +37,7 @@ https://seanryou12-bot.github.io/chesstutor/
 13. **북마크**: 검색창 옆 "★ 북마크" 버튼으로 북마크 목록을 열고 닫습니다.
 14. **설정(⚙)**: 소리(소리 없음·나무 말·총소리·구슬 소리·타자기·종소리, 음량), 기물 애니메이션, 판 색(갈색·푸른색·붉은색·녹색·회색·보라색·밤색), 기물 세트(기본·외곽선·금색·남색·네온·도형·글자·한자)를 한곳에서 바꿉니다. 소리는 파일 없이 Web Audio로 만들며, 일반 수·잡기·체크·체크메이트가 다르게 울립니다. 기본값은 소리 없음이고, 설정은 저장됩니다.
 15. **포지션 지정(대전 모드)**: "포지션 지정"을 켜면 컴퓨터가 두지 않고 내가 양쪽 수를 번갈아 직접 둘 수 있습니다. 원하는 포지션을 만든 뒤 끄면 그 포지션부터 컴퓨터와 이어서 둡니다(컴퓨터 차례면 바로 둡니다). 기보에는 지정하는 동안 둔 수가 그대로 남습니다.
+16. **체스판 붙여넣기**: 체스판 스크린샷을 `Ctrl+V`(또는 "클립보드에서 가져오기", 이미지 파일 선택)로 붙여넣으면 판을 찾아 기물을 읽고, 고칠 수 있는 편집기로 보여 줍니다. 기물을 읽는 과정은 서버나 AI 서비스 없이 브라우저 안에서만 이뤄지며, 이미지는 어디에도 전송되지 않습니다. 차례·캐슬링·내 색깔을 정하고 "체스 도우미로 사용" 또는 "포지션 지정으로 사용"을 누르면 그 포지션부터 시작합니다. "시작 위치에서 직접 만들기"로 기물을 하나씩 놓아 임의의 포지션을 만들 수도 있습니다. 읽은 결과를 확인해 쓰면 그 기물 모양을 기억해(브라우저에만 저장) 같은 사이트의 다음 스크린샷을 더 정확히 읽습니다. 붙여넣은 포지션에서는 오프닝 따라 두기를 쓸 수 없고, PGN에는 `FEN` 헤더가 들어갑니다.
 
 ## 레벨에 대해
 
@@ -47,4 +48,5 @@ ELO 값은 근사치입니다. Stockfish의 내장 레벨 제한은 기물을 �
 - `vendor/stockfish-*`: [Stockfish.js](https://github.com/nmrugg/stockfish.js), GPLv3
 - `vendor/chess.js`: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause
 - `vendor/opening-stats.json`: 오프닝 갈림길별 Lichess 마스터 대국 통계(Lichess opening explorer 조회 결과). `node tools/build-stats.mjs`로 다시 만들 수 있습니다.
+- `vendor/piece-templates.json`: 스크린샷 인식용 기물 실루엣(32x32 비트)만 담은 파일입니다. 원본 그림은 포함하지 않습니다. 모양은 Lichess의 기물 세트 cburnett·merida(GPLv2+), mpchess(GPLv3+), chessnut(Apache-2.0), fantasy·spatial·celtic·Staunton(MIT), rhosgfx(CC0), firi(CC BY 4.0)와 이 앱의 글꼴 기호에서 얻었습니다. `PW_DIR=… node tools/build-templates.mjs`로 다시 만들 수 있습니다.
 - `vendor/openings.json`, `vendor/opening-lines.json`: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. `node tools/build-openings.mjs`로 다시 만들 수 있습니다.

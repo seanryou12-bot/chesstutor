@@ -348,3 +348,27 @@ dialog { border: 0; border-radius: 12px; padding: 20px 24px; background: #33312e
 .confirm-buttons .primary:not(.square):hover:not(:disabled) { background: #3a82da; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 
+
+/* 체스판 붙여넣기 */
+#paste { width: min(1000px, 96vw); max-height: 94vh; overflow-y: auto; }
+#paste h3 { margin: 0 0 10px; font-size: 18px; }
+.paste-layout { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .paste-layout { grid-template-columns: 1fr; } }
+.paste-help { margin: 0 0 8px; color: #bbb; font-size: 13px; text-align: left; }
+.paste-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.paste-actions button:not(.square), .editor-opts button:not(.square) { padding: 7px 12px; font-size: 13px; }
+#paste-canvas { display: block; max-width: 100%; margin-bottom: 8px; border-radius: 6px; background: #111; touch-action: none; }
+#paste-status { margin: 8px 0 0; color: #d8cdee; font-size: 13px; text-align: left; }
+#paste button.primary:not(.square) { background: #2b6fc2; padding: 8px 16px; }
+#paste button.primary:disabled:not(.square) { background: #3d4753; }
+.editor-board { --size: 360px; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 360px; max-width: 100%; aspect-ratio: 1; margin-bottom: 8px; user-select: none; }
+.editor-board .square.unsure { outline: 3px solid #ff9f1a; outline-offset: -3px; }
+.palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 360px; margin-bottom: 10px; }
+.palette .tool:not(.square) { padding: 2px 0; background: var(--light); font-size: 26px; line-height: 38px; font-family: var(--piece-font); }
+.palette .tool.on:not(.square) { outline: 3px solid #3a82da; outline-offset: -1px; }
+.palette .tool .piece { pointer-events: none; }
+.editor-opts { display: flex; flex-direction: column; gap: 8px; font-size: 13px; text-align: left; }
+.editor-opts .opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.editor-opts code { overflow-wrap: anywhere; color: #aaa; font-size: 11px; }
+.error { min-height: 1.2em; margin: 0; color: #ff8a7a; font-size: 13px; text-align: left; }
+.paste-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }

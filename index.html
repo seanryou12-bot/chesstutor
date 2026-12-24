@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>체스 도우미</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <main>
@@ -134,6 +134,7 @@
         <button id="new">새 게임</button>
         <button id="save">기보 저장 (PGN)</button>
         <button id="copy">기보 복사</button>
+        <button id="paste-btn" class="wide" title="체스판 스크린샷에서 포지션을 읽어 옵니다">체스판 붙여넣기</button>
         <button id="keep-marks" class="wide" aria-pressed="false" title="우클릭으로 그린 화살표와 색 표시를 수가 넘어가도 남겨 둡니다">표시 유지: 꺼짐</button>
       </div>
     </aside>
@@ -146,6 +147,61 @@
       <button value="cancel" autofocus>취소</button>
       <button value="ok" id="confirm-ok" class="primary">확인</button>
     </form>
+  </dialog>
+
+  <dialog id="paste">
+    <h3>체스판 붙여넣기</h3>
+    <div class="paste-layout">
+      <section class="paste-left">
+        <p class="paste-help">체스판 스크린샷을 <b>Ctrl+V</b>로 붙여넣으세요. 판 전체가 보이게 캡처하면 됩니다.</p>
+        <div class="paste-actions">
+          <button id="paste-read">클립보드에서 가져오기</button>
+          <button id="paste-file-btn">이미지 파일 선택</button>
+          <input type="file" id="paste-file" accept="image/*" hidden>
+          <button id="paste-blank">시작 위치에서 직접 만들기</button>
+        </div>
+        <div id="paste-stage" hidden>
+          <canvas id="paste-canvas"></canvas>
+          <p class="paste-help">주황색 네모가 판과 맞도록 모서리를 끌거나 네모를 옮긴 뒤 누르세요.</p>
+          <button id="paste-recognize" class="primary">이 영역으로 인식</button>
+        </div>
+        <p id="paste-status" aria-live="polite"></p>
+      </section>
+
+      <section class="paste-right" id="paste-editor" hidden>
+        <div id="editor-board" class="editor-board"></div>
+        <p class="paste-help">기물을 고른 뒤 칸을 누르면 놓이고(같은 기물을 다시 누르면 지워짐), 칸을 우클릭하면 지워집니다. 위쪽이 흑, 아래쪽이 백입니다.</p>
+        <div id="palette" class="palette"></div>
+        <div class="editor-opts">
+          <div class="opt">차례
+            <label><input type="radio" name="ed-turn" value="w" checked> 백</label>
+            <label><input type="radio" name="ed-turn" value="b"> 흑</label>
+          </div>
+          <div class="opt">캐슬링
+            <label><input type="checkbox" name="ed-castle" value="K"> 백 킹사이드</label>
+            <label><input type="checkbox" name="ed-castle" value="Q"> 백 퀸사이드</label>
+            <label><input type="checkbox" name="ed-castle" value="k"> 흑 킹사이드</label>
+            <label><input type="checkbox" name="ed-castle" value="q"> 흑 퀸사이드</label>
+          </div>
+          <div class="opt">내 색깔
+            <label><input type="radio" name="ed-me" value="w" checked> 백</label>
+            <label><input type="radio" name="ed-me" value="b"> 흑</label>
+          </div>
+          <div class="opt">
+            <button id="ed-flip">판 180° 돌리기</button>
+            <button id="ed-clear">모두 비우기</button>
+            <button id="ed-start">시작 위치</button>
+          </div>
+          <code id="ed-fen"></code>
+          <p id="ed-error" class="error"></p>
+        </div>
+      </section>
+    </div>
+    <div class="paste-footer">
+      <button id="paste-assist" class="primary" disabled>체스 도우미로 사용</button>
+      <button id="paste-setup" class="primary" disabled>포지션 지정으로 사용</button>
+      <button id="paste-cancel">닫기</button>
+    </div>
   </dialog>
 
   <dialog id="settings">
@@ -194,6 +250,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=19"></script>
+  <script type="module" src="app.js?v=20"></script>
 </body>
 </html>

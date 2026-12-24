@@ -1,6 +1,7 @@
 import { Chess } from './vendor/chess.js';
 import { Engine } from './engine.js?v=18';
 import { SOUNDS, playSound, previewSound } from './sound.js?v=17';
+import { initPaste } from './paste.js?v=20';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -43,6 +44,7 @@ let soundName = 'off';
 let volume = 70;
 let boardTheme = 'brown';
 let pieceSet = 'classic';
+let startFen = null; // 붙여넣은 체스판 등 처음부터가 아닌 시작 포지션 (FEN)
 let mode = 'assist'; // 'assist': 체스 도우미, 'play': 컴퓨터 대전
 let stats = {}; // 오프닝 수순 -> { 다음 수: 마스터 대국 횟수 } (vendor/opening-stats.json)
 // 대전 모드에서는 내 차례에만 내 기물을 움직일 수 있다
@@ -63,7 +65,8 @@ let dropPoint = null; // 끌어서 놓은 화면 좌표 (이 위치에서 칸으
 
 // ---------- 기보 ----------
 function replay(target, moves) {
-  target.reset();
+  if (startFen) target.load(startFen);
+  else target.reset();
   for (const san of moves) target.move(san);
   return target;
 }
@@ -172,7 +175,7 @@ function togglePlay() {
 // ---------- 저장 / 복원 ----------
 function save() {
   const pgn = replay(new Chess(), record).pgn();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, keepMarks, elo: $('elo').value, anim: animSpeed, sound: soundName, volume, board: boardTheme, pieces: pieceSet }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pgn, ply, color: myColor, mode, keepMarks, elo: $('elo').value, anim: animSpeed, start: startFen, sound: soundName, volume, board: boardTheme, pieces: pieceSet }));
 }
 
 function restore() {
@@ -188,6 +191,7 @@ function restore() {
     if (data.mode === 'play' || data.mode === 'assist') mode = data.mode;
     $('elo').value = data.elo;
     if (data.anim in SPEEDS) animSpeed = data.anim;
+    startFen = typeof data.start === 'string' ? data.start : null;
     const saved = new Chess();
     saved.loadPgn(data.pgn);
     record = saved.history();
@@ -196,6 +200,7 @@ function restore() {
   } catch {
     record = [];
     ply = 0;
+    startFen = null;
     game.reset();
   }
 }
@@ -296,7 +301,7 @@ function arrowPath(from, to, knight) {
 
 function moveCell(index) {
   const td = document.createElement('td');
-  if (index >= record.length) return td;
+  if (index < 0 || index >= record.length) return td;
   const button = document.createElement('button');
   button.textContent = record[index];
   button.classList.toggle('current', index === ply - 1);
@@ -306,12 +311,15 @@ function moveCell(index) {
 }
 
 function renderMoves() {
+  // 흑이 먼저 두는 시작 포지션이면 첫 줄의 백 칸을 비운다
+  const offset = startFen?.split(' ')[1] === 'b' ? 1 : 0;
+  const firstNumber = Number(startFen?.split(' ')[5]) || 1;
   const rows = [];
-  for (let i = 0; i < record.length; i += 2) {
+  for (let slot = 0; slot < record.length + offset; slot += 2) {
     const tr = document.createElement('tr');
     const number = document.createElement('td');
-    number.textContent = `${i / 2 + 1}.`;
-    tr.append(number, moveCell(i), moveCell(i + 1));
+    number.textContent = `${slot / 2 + firstNumber}.`;
+    tr.append(number, moveCell(slot - offset), moveCell(slot + 1 - offset));
     rows.push(tr);
   }
   document.querySelector('#moves tbody').replaceChildren(...rows);
@@ -512,7 +520,7 @@ const lineMoves = (opening) => (opening.line ? opening.line.split(' ') : []);
 
 // 지금 보이는 국면이 따라 두는 오프닝의 수순 위에 있으면 true
 function onLine() {
-  if (!follow) return false;
+  if (!follow || startFen) return false;
   const moves = lineMoves(follow);
   const history = game.history();
   return history.length <= moves.length && history.every((san, i) => san === moves[i]);
@@ -536,6 +544,7 @@ function numbered(moves, done) {
 }
 
 function followState() {
+  if (startFen) return '붙여넣은 포지션에서는 오프닝을 따라 둘 수 없습니다. 새 게임을 시작하면 다시 쓸 수 있습니다.';
   const moves = lineMoves(follow);
   const history = game.history();
   if (onLine()) {
@@ -718,13 +727,14 @@ $('follow-stop').addEventListener('click', () => {
 $('follow-show').addEventListener('click', async () => {
   if (!follow) return;
   const moves = lineMoves(follow);
-  const extends_ = record.length <= moves.length && record.every((san, i) => san === moves[i]);
+  const extends_ = !startFen && record.length <= moves.length && record.every((san, i) => san === moves[i]);
   const proceed = extends_ || (await confirmDialog({
     title: '오프닝을 판에 펼칠까요?',
     detail: `현재 기보 ${record.length}수가 오프닝 수순으로 바뀝니다.`,
     ok: '펼치기',
   }));
   if (!proceed) return;
+  startFen = null;
   record = moves;
   goTo(record.length);
 });
@@ -1165,7 +1175,7 @@ $('prev').addEventListener('click', () => goTo(ply - 1));
 $('next').addEventListener('click', () => goTo(ply + 1));
 $('last').addEventListener('click', () => goTo(record.length));
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input') || $('promotion').open || $('confirm').open || $('settings').open) return;
+  if (e.target.matches('input') || $('promotion').open || $('confirm').open || $('settings').open || $('paste').open) return;
   if (e.key === 'ArrowLeft') goTo(ply - 1);
   if (e.key === 'ArrowRight') goTo(ply + 1);
 });
@@ -1179,13 +1189,14 @@ $('undo').addEventListener('click', () => {
 });
 
 $('new').addEventListener('click', async () => {
-  const proceed = record.length === 0 || (await confirmDialog({
+  const proceed = (record.length === 0 && !startFen) || (await confirmDialog({
     title: '새 게임을 시작할까요?',
     detail: `현재 기보 ${record.length}수가 지워집니다.`,
     ok: '새 게임',
   }));
   if (!proceed) return;
   record = [];
+  startFen = null;
   clearMarks();
   goTo(0);
 });
@@ -1219,6 +1230,21 @@ $('copy').addEventListener('click', async () => {
   $('copy').textContent = '복사됨!';
   setTimeout(() => ($('copy').textContent = '기보 복사'), 1200);
 });
+
+// 붙여넣은 체스판(또는 직접 만든 포지션)으로 새 게임을 시작한다
+function startFromFen(fen, { mode: nextMode, color }) {
+  stopPlay();
+  startFen = fen === new Chess().fen() ? null : fen;
+  record = [];
+  ply = 0;
+  myColor = color;
+  mode = nextMode;
+  setup = nextMode === 'play'; // 대전 모드로 가져오면 먼저 포지션 지정 상태로 둔다
+  clearMarks();
+  goTo(0);
+}
+
+initPaste({ pieceText: (type, color) => pieceText(type, color), onUse: (use) => startFromFen(use.fen, use) });
 
 loadOpenings();
 restore();

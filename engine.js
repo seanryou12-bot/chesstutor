@@ -55,6 +55,10 @@ export class Engine {
   // 항상 최대 강도로 분석하고, 레벨은 고르는 수의 허용 오차로만 조절한다.
   // (Stockfish 내장 레벨 제한은 기물을 공짜로 주는 수도 무작위로 고른다)
   async search(fen, elo) {
+    const board = fen.split(' ')[0];
+    if (board.replace(/[^A-Za-z]/g, '').length > 32 || /[Pp]/.test(board.split('/')[0] + board.split('/')[7])) {
+      throw new Error('엔진이 분석할 수 없는 포지션입니다 (기물 33개 이상, 또는 맨 윗줄·아랫줄의 폰)');
+    }
     const full = elo === null;
     this.set('UCI_LimitStrength', false);
     this.set('MultiPV', full ? 1 : elo < 1200 ? WEAK_CANDIDATES : CANDIDATES);

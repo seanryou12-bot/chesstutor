@@ -1,7 +1,7 @@
-import { Chess } from './vendor/chess.js';
-import { Engine } from './engine.js?v=18';
+import { Chess } from './vendor/chess.js?v=2';
+import { Engine } from './engine.js?v=19';
 import { SOUNDS, playSound, previewSound } from './sound.js?v=17';
-import { initPaste } from './paste.js?v=21';
+import { initPaste } from './paste.js?v=22';
 
 const STORAGE_KEY = 'chesstutor';
 const FILES = 'abcdefgh';
@@ -899,8 +899,8 @@ async function computerMove() {
     try {
       const uci = await engine.suggest(fen, Number($('elo').value));
       move = uci && game.moves({ verbose: true }).find((m) => m.lan === uci);
-    } catch {
-      $('status').textContent = '엔진을 불러오지 못했습니다';
+    } catch (err) {
+      $('status').textContent = err.message;
       return;
     }
   }

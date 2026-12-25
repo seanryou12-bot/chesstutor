@@ -1692,8 +1692,8 @@ function validateFen(fen) {
             return { ok: false, error: `Invalid FEN: too many ${color} kings` };
         }
     }
-    // 11th criterion: are any pawns on the first or eighth rows?
-    if (Array.from(rows[0] + rows[7]).some((char) => char.toUpperCase() === 'P')) {
+    // 11th criterion (수정: 8번째 줄의 폰만 거부, 1번째 줄은 허용)
+    if (Array.from(rows[0]).some((char) => char.toUpperCase() === 'P')) {
         return {
             ok: false,
             error: 'Invalid FEN: some pawns are on the edge rows',

@@ -1,5 +1,5 @@
 // "체스판 붙여넣기": 스크린샷에서 포지션을 읽어 고칠 수 있는 판으로 보여 주고, 앱에 넘긴다.
-import { Chess } from './vendor/chess.js';
+import { Chess } from './vendor/chess.js?v=2';
 import { detectBoard, readBoard, loadTemplates, toHex, fromHex, iou } from './vision.js?v=21';
 
 const $ = (id) => document.getElementById(id);
@@ -274,11 +274,7 @@ export function initPaste({ pieceText, onUse }) {
   function validate(fen) {
     const count = (piece) => grid.filter((p) => p === piece).length;
     if (count('wk') !== 1 || count('bk') !== 1) return '킹이 백과 흑에 하나씩 있어야 합니다.';
-    if (grid.slice(0, 8).concat(grid.slice(56)).some((p) => p?.[1] === 'p')) return '폰은 맨 윗줄이나 맨 아랫줄에 놓을 수 없습니다.';
-    for (const color of ['w', 'b']) {
-      if (grid.filter((p) => p?.[0] === color && p[1] === 'p').length > 8) return '폰이 8개를 넘습니다.';
-      if (grid.filter((p) => p?.[0] === color).length > 16) return '기물이 16개를 넘습니다.';
-    }
+    if (grid.slice(0, 8).some((p) => p?.[1] === 'p')) return '폰은 8번째 줄(맨 윗줄)에 놓을 수 없습니다.';
     try {
       new Chess(fen);
       const parts = fen.split(' ');

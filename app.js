@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js?v=2';
-import { Engine } from './engine.js?v=19';
+import { Engine } from './engine.js?v=20';
 import { SOUNDS, playSound, previewSound } from './sound.js?v=17';
 import { initPaste } from './paste.js?v=22';
 

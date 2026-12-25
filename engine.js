@@ -29,6 +29,11 @@ export class Engine {
 
   stop() {
     this.ticket++;
+    if (this.fallback) {
+      this.fallback.worker.terminate();
+      this.fallback.resolve(null);
+      this.fallback = null;
+    }
     if (this.searching) this.worker.postMessage('stop');
   }
 
@@ -56,10 +61,11 @@ export class Engine {
   // (Stockfish 내장 레벨 제한은 기물을 공짜로 주는 수도 무작위로 고른다)
   async search(fen, elo) {
     const board = fen.split(' ')[0];
-    if (board.replace(/[^A-Za-z]/g, '').length > 32 || /[Pp]/.test(board.split('/')[0] + board.split('/')[7])) {
-      throw new Error('엔진이 분석할 수 없는 포지션입니다 (기물 33개 이상, 또는 맨 윗줄·아랫줄의 폰)');
-    }
     const full = elo === null;
+    // Stockfish는 기물 33개 이상, 1·8번째 줄의 폰을 받지 않는다. 그런 포지션은 간이 엔진이 맡는다
+    if (board.replace(/[^A-Za-z]/g, '').length > 32 || /[Pp]/.test(board.split('/')[0] + board.split('/')[7])) {
+      return this.fallbackSearch(fen, elo);
+    }
     this.set('UCI_LimitStrength', false);
     this.set('MultiPV', full ? 1 : elo < 1200 ? WEAK_CANDIDATES : CANDIDATES);
     this.worker.postMessage(`position fen ${fen}`);
@@ -80,6 +86,28 @@ export class Engine {
     });
     const bestMove = best.split(' ')[1];
     return full || lines.size === 0 ? bestMove : pickMove([...lines.values()], elo);
+  }
+
+  fallbackSearch(fen, elo) {
+    const full = elo === null;
+    return new Promise((resolve, reject) => {
+      const worker = new Worker('fallback-worker.js?v=1', { type: 'module' });
+      this.fallback = { worker, resolve };
+      worker.onmessage = (e) => {
+        worker.terminate();
+        this.fallback = null;
+        if (e.data.error) return reject(new Error(e.data.error));
+        const lines = e.data.lines;
+        if (!lines.length) return resolve(null);
+        const top = lines.reduce((a, b) => (b.score > a.score ? b : a));
+        resolve(full ? top.move : pickMove(lines, elo));
+      };
+      worker.onerror = () => {
+        this.fallback = null;
+        reject(new Error('간이 엔진을 불러오지 못했습니다'));
+      };
+      worker.postMessage({ fen, ms: full ? BEST_MS : THINK_MS, full });
+    });
   }
 
   set(name, value) {
